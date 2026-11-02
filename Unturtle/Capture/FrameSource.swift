@@ -47,6 +47,10 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
     private var snapshot = Snapshot()
     private var previewSlot: CVPixelBuffer?
     private var previewWanted = false
+    /// The Break room's mirror: one pooled BGRA buffer, overwritten by every frame while wanted.
+    private let mirror = MirrorRenderer()
+    private var mirrorSlot: CVPixelBuffer?
+    private var mirrorWanted = false
     /// False once stop() is called, so frames already queued on the capture queue are dropped.
     private var running = false
     private var lastAnalysed: Double = -.infinity
@@ -82,6 +86,7 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
         lock.withLock {
             running = false
             previewSlot = nil
+            mirrorSlot = nil
             snapshot.at = -.infinity
             pendingFrames.removeAll()
             pendingBackground.removeAll()
@@ -127,11 +132,32 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
     /// The main window says whether it is visible. Hidden → the slot is emptied. Visible → the
     /// source runs at 30 fps for a smooth preview, hidden → 15 (analysis is capped at 10 either way).
     func setPreviewWanted(_ wanted: Bool) {
-        lock.withLock {
+        let fps: Double = lock.withLock {
             previewWanted = wanted
             if !wanted { previewSlot = nil }
+            return (previewWanted || mirrorWanted) ? 30 : 15
         }
-        source.setFrameRate(wanted ? 30 : 15)
+        source.setFrameRate(fps)
+    }
+
+    /// The Break room says whether it is on screen. Wanted → every frame (30 fps) goes through
+    /// the MirrorRenderer into the single mirror slot. Not wanted → the slot is emptied and the
+    /// source drops back to 15 fps. Pose analysis stays capped at 10 Hz either way.
+    func setMirrorWanted(_ wanted: Bool) {
+        let fps: Double = lock.withLock {
+            mirrorWanted = wanted
+            if !wanted { mirrorSlot = nil }
+            return (previewWanted || mirrorWanted) ? 30 : 15
+        }
+        source.setFrameRate(fps)
+    }
+
+    /// The current mirror frame, for the Break room's layer. nil when not wanted or stopped.
+    func mirrorSurface() -> IOSurface? {
+        lock.withLock {
+            guard let buffer = mirrorSlot, let surface = CVPixelBufferGetIOSurface(buffer) else { return nil }
+            return surface.takeUnretainedValue()
+        }
     }
 
     /// The current preview frame, for the Inside panel's layer. nil when hidden or stopped.
@@ -145,6 +171,11 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
     private func handle(_ buffer: CVPixelBuffer) {
         guard lock.withLock({ running }) else { return }
         let now = CACurrentMediaTime()
+        // The mirror runs on every frame, before the 10 Hz analysis cap.
+        if lock.withLock({ mirrorWanted }) {
+            let rendered = mirror.render(buffer)
+            lock.withLock { mirrorSlot = (mirrorWanted && running) ? rendered : nil }
+        }
         guard now - lastAnalysed >= minInterval else { return }
         lastAnalysed = now
         let t0 = CACurrentMediaTime()

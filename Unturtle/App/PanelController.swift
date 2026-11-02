@@ -68,13 +68,13 @@ final class FloatingPanel: NSPanel {
     }
 }
 
-/// Shows and hides the Nudge, Break suggestion, Break panel, Camera moved prompt, toast and edge glow.
+/// Shows and hides the Nudge, Break invite, Break room, Camera moved prompt, toast and edge glow.
 /// Content views live in UI/Panels and bind to AppModel.
 final class PanelController {
     private unowned let model: AppModel
     private var nudge: FloatingPanel?
     private var card: FloatingPanel?
-    private var breaking: FloatingPanel?
+    private lazy var room = BreakRoomController(model: model)
     private var scene: FloatingPanel?
     private var toastPanel: FloatingPanel?
     private var toastText = ToastText()
@@ -89,7 +89,7 @@ final class PanelController {
             if nudge == nil { nudge = FloatingPanel(content: NudgePanel(model: model)) }
             present(nudge!)
         case 3:
-            if card == nil { card = FloatingPanel(content: BreakCardPanel(model: model)) }
+            if card == nil { card = FloatingPanel(content: InvitePanel(model: model)) }
             present(card!)
         default: break
         }
@@ -102,13 +102,11 @@ final class PanelController {
 
     func showBreak() {
         hidePrompts()
-        // A fresh panel per break, so its onAppear (VoiceOver focus on the title) runs every time.
-        breaking?.orderOut(nil)
-        breaking = FloatingPanel(content: BreakingPanel(model: model), allowsKey: true)
-        present(breaking!, key: true)
+        // A fresh panel per break, so the cards' onAppear (VoiceOver focus) runs every time.
+        room.show()
     }
 
-    func hideBreak() { dismiss(breaking) }
+    func hideBreak() { room.hide() }
 
     func showScene() {
         hidePrompts()
@@ -124,7 +122,7 @@ final class PanelController {
         for delay in [0.0, 0.05, 0.2] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self else { return }
-                for p in [self.nudge, self.card, self.breaking, self.scene, self.toastPanel].compactMap({ $0 }) where p.isVisible { p.fit() }
+                for p in [self.nudge, self.card, self.scene, self.toastPanel].compactMap({ $0 }) where p.isVisible { p.fit() }
             }
         }
     }
@@ -136,7 +134,7 @@ final class PanelController {
         // Next turn: a toast that ends a break must not hang under the Break panel that is leaving.
         DispatchQueue.main.async { [weak self] in
             guard let self, let toastPanel = self.toastPanel else { return }
-            let below = [self.breaking, self.card, self.nudge, self.scene].compactMap { $0 }.first { $0.isVisible }
+            let below = [self.card, self.nudge, self.scene].compactMap { $0 }.first { $0.isVisible }
             self.present(toastPanel, below: below)
             self.relayout()
         }
