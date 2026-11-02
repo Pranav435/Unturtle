@@ -9,6 +9,9 @@ public struct SessionConfig: Sendable {
     public var speed: Double = 1
     /// Sim seconds per real second while calibrating.
     public var calSpeed: Double = 1
+    /// Sim seconds per real second in the Break room. Demo mode runs it in real time so people can
+    /// watch it; the Autopilot keeps it at `speed`.
+    public var breakSpeed: Double = 1
     /// Demo-mode clock labels (10:40 + sim) instead of the wall clock.
     public var demo = false
     public var sound = true
@@ -208,7 +211,7 @@ public struct Session: Sendable {
     public mutating func tick(frames: [PoseFrame] = [], background: [BackgroundCheck] = [], dtReal: Double) -> [SessionEffect] {
         guard mode == .calibrating || mode == .monitoring || mode == .breaking else { return [] }
         let dtReal = min(0.1, dtReal)
-        let dtSim = dtReal * (mode == .calibrating ? config.calSpeed : config.speed)
+        let dtSim = dtReal * (mode == .calibrating ? config.calSpeed : mode == .breaking ? config.breakSpeed : config.speed)
         sim += dtSim
         if frames.isEmpty { sinceFrame += dtReal }
         for f in frames { see(f) }

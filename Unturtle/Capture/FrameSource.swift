@@ -18,11 +18,11 @@ nonisolated protocol FrameSource: AnyObject, Sendable {
 
 /// Frame source → PoseEstimator, on the capture queue. Only Sendable values (the `Snapshot`,
 /// queued `PoseFrame`s and `BackgroundCheck`s) are read from the main actor. The exceptions
-/// are the single-slot preview, filled only while the main window is visible and overwritten
-/// by the next frame, and the background check's 160×120 grey thumbnail (ADR 0006), which
-/// stays in this object's memory, is never written or shown, and is dropped on stop.
+/// are the Break room's single mirror slot, filled only while the Break room is open and
+/// overwritten by the next frame, and the background check's 160×120 grey thumbnail (ADR 0006),
+/// which stays in this object's memory, is never written or shown, and is dropped on stop.
 nonisolated final class CapturePipeline: @unchecked Sendable {
-    /// Counters for the Inside view and Autopilot. The frames themselves go through `drain()`.
+    /// Counters for the Autopilot. The frames themselves go through `drain()`.
     struct Snapshot: Sendable {
         /// Host time (CACurrentMediaTime) the last frame was analysed at.
         var at: Double = -.infinity
@@ -45,8 +45,6 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
     private let pose = PoseEstimator()
     private let lock = NSLock()
     private var snapshot = Snapshot()
-    private var previewSlot: CVPixelBuffer?
-    private var previewWanted = false
     /// The Break room's mirror: one pooled BGRA buffer, overwritten by every frame while wanted.
     private let mirror = MirrorRenderer()
     private var mirrorSlot: CVPixelBuffer?
@@ -85,7 +83,6 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
         source.stop()
         lock.withLock {
             running = false
-            previewSlot = nil
             mirrorSlot = nil
             snapshot.at = -.infinity
             pendingFrames.removeAll()
@@ -129,17 +126,6 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
         }
     }
 
-    /// The main window says whether it is visible. Hidden → the slot is emptied. Visible → the
-    /// source runs at 30 fps for a smooth preview, hidden → 15 (analysis is capped at 10 either way).
-    func setPreviewWanted(_ wanted: Bool) {
-        let fps: Double = lock.withLock {
-            previewWanted = wanted
-            if !wanted { previewSlot = nil }
-            return (previewWanted || mirrorWanted) ? 30 : 15
-        }
-        source.setFrameRate(fps)
-    }
-
     /// The Break room says whether it is on screen. Wanted → every frame (30 fps) goes through
     /// the MirrorRenderer into the single mirror slot. Not wanted → the slot is emptied and the
     /// source drops back to 15 fps. Pose analysis stays capped at 10 Hz either way.
@@ -147,7 +133,7 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
         let fps: Double = lock.withLock {
             mirrorWanted = wanted
             if !wanted { mirrorSlot = nil }
-            return (previewWanted || mirrorWanted) ? 30 : 15
+            return mirrorWanted ? 30 : 15
         }
         source.setFrameRate(fps)
     }
@@ -156,14 +142,6 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
     func mirrorSurface() -> IOSurface? {
         lock.withLock {
             guard let buffer = mirrorSlot, let surface = CVPixelBufferGetIOSurface(buffer) else { return nil }
-            return surface.takeUnretainedValue()
-        }
-    }
-
-    /// The current preview frame, for the Inside panel's layer. nil when hidden or stopped.
-    func previewSurface() -> IOSurface? {
-        lock.withLock {
-            guard let buffer = previewSlot, let surface = CVPixelBufferGetIOSurface(buffer) else { return nil }
             return surface.takeUnretainedValue()
         }
     }
@@ -211,7 +189,6 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
                 msCount += 1
                 snapshot.msMean += (ms - snapshot.msMean) / Double(msCount)
             }
-            previewSlot = previewWanted ? buffer : nil
             pendingFrames.append(PoseFrame(t: now, aspect: aspect, people: people, faces: faces))
             if pendingFrames.count > pendingCap { pendingFrames.removeFirst(pendingFrames.count - pendingCap) }
             // The reference may have been cleared or the check disabled while this frame was analysed.

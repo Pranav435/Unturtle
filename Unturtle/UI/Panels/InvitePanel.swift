@@ -5,23 +5,8 @@ import UnturtleCore
 struct InvitePanel: View {
     let model: AppModel
 
-    private var title: String {
-        switch model.inviteReason {
-        case .longSit(let minutes): Copy.inviteTitleLongSit(minutes)
-        case .endurance: Copy.inviteTitleEndurance
-        case .manual: Copy.inviteTitleManual
-        case .posture, nil: Copy.inviteTitlePosture
-        }
-    }
-
-    private var subtitle: String {
-        switch model.inviteReason {
-        case .posture(let p): Copy.inviteSubPosture(p)
-        case .longSit: Copy.inviteSubLongSit
-        case .endurance, .manual: Copy.inviteSubEndurance
-        case nil: Copy.inviteSubPosture(model.promptPosture)
-        }
-    }
+    private var title: String { Copy.inviteTitle(model.inviteReason) }
+    private var subtitle: String { Copy.inviteSub(model.inviteReason, fallback: model.promptPosture) }
 
     var body: some View {
         PanelCard(width: 392) {

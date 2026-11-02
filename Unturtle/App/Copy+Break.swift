@@ -20,6 +20,22 @@ extension Copy {
     }
     static let inviteSubEndurance = "One move, then you choose whether to go on."
     static let inviteSubLongSit = "One move, then you choose whether to go on."
+    static func inviteTitle(_ reason: InviteReason?) -> String {
+        switch reason {
+        case .longSit(let minutes): inviteTitleLongSit(minutes)
+        case .endurance: inviteTitleEndurance
+        case .manual: inviteTitleManual
+        case .posture, nil: inviteTitlePosture
+        }
+    }
+    static func inviteSub(_ reason: InviteReason?, fallback: Posture?) -> String {
+        switch reason {
+        case .posture(let p): inviteSubPosture(p)
+        case .longSit: inviteSubLongSit
+        case .endurance, .manual: inviteSubEndurance
+        case nil: inviteSubPosture(fallback)
+        }
+    }
     static let inviteStart = "Start"
     static let inviteLater = "Later (20 min)"
     static let inviteDismiss = "Dismiss"
@@ -54,4 +70,14 @@ extension Copy {
     }
     static let summaryDone = "Done"
     static let summaryClose = "Close"
+
+    // What VoiceOver hears in the Break room (no voice coach: DECISIONS 38).
+    static func announceMove(_ m: Move, _ n: Int, _ total: Int) -> String { "\(roomMoveOf(n, total)). \(m.name). \(m.instruction)" }
+    static let announceHeld = "Hold complete."
+    static let announceMovedOn = "Moving on."
+    static func announceSummary(_ done: Int, _ total: Int, onFeet: Double) -> String {
+        onFeet >= 1 ? "\(summaryTitle). \(summaryMoves(done, total)). \(summaryOnFeet(onFeet))." : "\(summaryTitle). \(summaryMoves(done, total))."
+    }
+    static let callOn = "On a call. Prompts held."
+    static let callOff = "Call ended. Prompts are back in a minute."
 }

@@ -53,9 +53,10 @@ final class AutopilotRunner {
         let s = model.autopilotSession
         switch mark {
         case "why": out("REASON \(s.policy.reason)")
-        case "back":
-            let b = s.breakTracker
-            out("SIGNALS stood=\(b?.stood == true) away=\(b?.away == true) back=\(b?.back == true) title=\(b?.title ?? "-")")
+        case "first-move", "summary":
+            guard let g = s.guided else { break }
+            let outcomes = g.outcomes.map(\.rawValue).joined(separator: ",")
+            out("BREAK \(g.routine.moves.map(\.id.rawValue).joined(separator: ",")) outcomes=\(outcomes) matched=\(g.matchedCount) onFeet=\(Int(g.onFeet))s")
         case "meeting-on": out("HELD \(s.held) level=\(s.policy.level) shown=\(s.shownLevel)")
         case "end":
             for e in s.policy.log { out("LOG \(s.label(e.now)) \(e.hi ? "*" : " ") \(e.text)") }

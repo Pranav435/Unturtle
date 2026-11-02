@@ -18,16 +18,14 @@ public struct DemoDirector: Sendable {
     public static let leanLoop: ClosedRange<Double> = 11.2...18.2
     public static let standAt = 18.2
     public static let seatedLoop: ClosedRange<Double> = 0.3...9.0
-    /// Real seconds after "away" before the clip jumps back to the desk.
-    public static let awayHold = 2.6
 
     public init() {}
 
     private enum Phase: Equatable { case calibrating, slouchStep, monitoring, breaking }
     private var phase: Phase?
     private var hadBreak = false
-    private var awayTimer = 0.0
-    private var restarted = false
+    /// The standing move is playing her standing up and leaving.
+    private var leaving = false
     private var leanLabelSent = false
 
     /// Call every tick. Returns a cue only when the clip should change.
@@ -35,11 +33,13 @@ public struct DemoDirector: Sendable {
     /// - Calibrating, get-ready and slouch steps: seek 11.2, loop [11.2, 18.2], "stock clip · leaning-in section stands in for your slouch".
     /// - Monitoring before the first break: loop [11.2, 18.2] (no seek; it plays into it);
     ///   label "stock clip · leaning-in section looped to stand in for minutes" once clipTime > 11.2.
-    /// - Break: seek 18.2, no loop, "stock clip · she stands up and leaves".
-    /// - Break with detector away for 2.6 s real: seek 0.3, loop [0.3, 9.0], "stock clip restarted · back at the desk".
-    /// - Monitoring after a break: keep the [0.3, 9.0] loop (no cue).
-    public mutating func update(mode: SessionMode, calibrationStep: BaselineCalibrator.Step? = nil, detectorState: DetectorState?,
-                                clipTime: Double, dtReal: Double) -> DemoCue? {
+    /// - Break, seated move: seek 0.3, loop [0.3, 9.0], "stock clip · seated section stands in for you following the moves",
+    ///   so the Ghost guide has someone to sit on.
+    /// - Break, standing move: seek 18.2, no loop, "stock clip · she stands up and leaves".
+    /// - Monitoring after a break that ended while she was leaving: seek 0.3, loop [0.3, 9.0], "stock clip restarted · back at the desk".
+    /// - Monitoring after any other break: keep the seated loop (no cue).
+    public mutating func update(mode: SessionMode, calibrationStep: BaselineCalibrator.Step? = nil, standingMove: Bool = false,
+                                detectorState: DetectorState?, clipTime: Double, dtReal: Double) -> DemoCue? {
         let now: Phase
         switch mode {
         case .calibrating: now = calibrationStep == .getReady || calibrationStep == .slouch ? .slouchStep : .calibrating
@@ -55,7 +55,7 @@ public struct DemoDirector: Sendable {
             leanLabelSent = false
             // A recalibration starts the story over: lean loop next, not the post-break seated loop.
             hadBreak = false
-            restarted = false
+            leaving = false
             return DemoCue(seek: Self.calibrationStart, loop: nil, label: "stock clip (Pexels 7279471) used as the camera feed")
         case .slouchStep:
             guard entered else { return nil }
@@ -63,24 +63,21 @@ public struct DemoDirector: Sendable {
             return DemoCue(seek: Self.leanLoop.lowerBound, loop: Self.leanLoop,
                            label: "stock clip \u{00B7} leaning-in section stands in for your slouch")
         case .breaking:
-            if entered {
-                hadBreak = true
-                awayTimer = 0
-                restarted = false
+            if entered { hadBreak = true; leaving = false }
+            if standingMove && !leaving {
+                leaving = true
                 return DemoCue(seek: Self.standAt, loop: nil, label: "stock clip \u{00B7} she stands up and leaves")
             }
-            if !restarted && detectorState == .away {
-                awayTimer += dtReal
-                if awayTimer >= Self.awayHold {
-                    restarted = true
-                    return seatedCue()
-                }
+            if !standingMove && (entered || leaving) {
+                leaving = false
+                return DemoCue(seek: Self.calibrationStart, loop: Self.seatedLoop,
+                               label: "stock clip \u{00B7} seated section stands in for you following the moves")
             }
             return nil
         case .monitoring:
             if hadBreak {
-                // Post-break: keep the seated loop. If the break ended before the clip was restarted, restart it now.
-                if entered && !restarted { restarted = true; return seatedCue() }
+                // Post-break: keep the seated loop. If the break ended while she was leaving, restart the desk.
+                if entered && leaving { leaving = false; return seatedCue() }
                 return nil
             }
             let lean = clipTime > Self.leanLoop.lowerBound

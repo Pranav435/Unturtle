@@ -3,7 +3,7 @@ import Testing
 import UnturtleReplay
 
 // Session's guided-Break flow against the real GuidedBreak (track A1; docs/phase3-design.md rules).
-// Disabled until A1 is merged; the integrator removes `.disabled`. A "manual" Break is
+// A "manual" Break is
 // stand up, reach overhead, side bend left, side bend right, shoulder rolls, so move 0 is
 // checkable with a synthetic person whose shoulders rose above seated height (`stood`).
 
@@ -22,13 +22,14 @@ import UnturtleReplay
         fx.compactMap { if case .breakEvent(let e) = $0 { e } else { nil } }
     }
 
-    @Test(.disabled("needs track A1's GuidedBreak"))
+    @Test
     func theFirstMoveIsWatchedThenHeldWhileYouMatchThenAsksToKeepGoing() {
         var r = manualBreak()
         #expect(r.s.guided?.phase == .watch(0))
         var events = breakEvents(r.run(3.5, standing))
         #expect(events.contains(.go(0)))
-        events = breakEvents(r.run(12, standing))
+        // Already standing when the watch ends, so the match can land in either batch.
+        events += breakEvents(r.run(12, standing))
         #expect(events.contains(.matched(0)))
         #expect(events.contains(.held(0)))
         #expect(events.contains(.keepGoingAsked))
@@ -37,7 +38,7 @@ import UnturtleReplay
         #expect(r.s.policy.log.contains { $0.text.hasPrefix("Matched stand up") })
     }
 
-    @Test(.disabled("needs track A1's GuidedBreak"))
+    @Test
     func keepGoingContinuesAndThatsEnoughGoesStraightToTheSummary() {
         var r = manualBreak()
         r.run(3.5, standing)
@@ -52,7 +53,7 @@ import UnturtleReplay
         #expect(r.s.policy.log.contains { $0.text.hasPrefix("Break over: 1 of 5 moves matched") })
     }
 
-    @Test(.disabled("needs track A1's GuidedBreak"))
+    @Test
     func twentySecondsWithNoMatchMovesOnAndSaysSo() {
         var r = manualBreak()
         r.run(3.2, me)
@@ -63,7 +64,7 @@ import UnturtleReplay
         #expect(r.s.policy.log.contains { $0.text.contains("moving on") })
     }
 
-    @Test(.disabled("needs track A1's GuidedBreak"))
+    @Test
     func skipMoveAndLeaveBreakReachTheSummary() {
         var r = manualBreak()
         r.run(3.5, me)
@@ -76,7 +77,7 @@ import UnturtleReplay
         #expect(r.s.mode == .breaking)         // the summary waits for Done or Close
     }
 
-    @Test(.disabled("needs track A1's GuidedBreak"))
+    @Test
     func noAnswerToKeepGoingForAMinuteLandsOnTheSummary() {
         var r = manualBreak()
         r.run(3.5, me)
@@ -86,7 +87,7 @@ import UnturtleReplay
         #expect(r.s.guided?.phase == .summary)
     }
 
-    @Test(.disabled("needs track A1's GuidedBreak"))
+    @Test
     func doneOnTheSummaryCountsTheBreakWithItsMovesAndResetsTheSit() {
         var r = manualBreak()
         r.run(3.5, standing)
@@ -101,7 +102,7 @@ import UnturtleReplay
         #expect(r.s.day.segments.contains { $0.kind == .breakTime })
     }
 
-    @Test(.disabled("needs track A1's GuidedBreak"))
+    @Test
     func theBreakTicksRunTheDetectorOnTheSmoothedSubject() {
         var r = manualBreak()
         r.run(5, standing)
@@ -109,7 +110,7 @@ import UnturtleReplay
         #expect(r.s.detector?.stood == true)
     }
 
-    @Test(.disabled("needs track A1's GuidedBreak"))
+    @Test
     func aPostureInviteBuildsThatPosturesRoutine() {
         var r = Rig()
         r.calibrate()

@@ -174,20 +174,20 @@ struct SharedPromptSection: View {
                         Button(Copy.notSlouching) { model.respond(.notSlouching) }.a11yTitle(Copy.notSlouching).buttonStyle(SharedControlStyle())
                     }
                 case 3:
-                    Text(Copy.breakTitle).font(Theme.heading(15)).fixedSize(horizontal: false, vertical: true)
-                    Text(Copy.breakSub(model.promptPosture)).font(Theme.body(13)).foregroundStyle(Theme.secondaryText)
+                    Text(Copy.inviteTitle(model.inviteReason)).font(Theme.heading(15)).fixedSize(horizontal: false, vertical: true)
+                    Text(Copy.inviteSub(model.inviteReason, fallback: model.promptPosture)).font(Theme.body(13)).foregroundStyle(Theme.secondaryText)
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: Theme.s) {
-                            Button(Copy.startBreak) { model.startBreak() }.a11yTitle(Copy.startBreak).buttonStyle(PrimaryButtonStyle())
-                            Button(Copy.later) { model.respond(.later) }.a11yTitle(Copy.later).buttonStyle(SharedControlStyle())
+                            Button(Copy.inviteStart) { model.startBreak() }.a11yTitle(Copy.inviteStart).buttonStyle(PrimaryButtonStyle())
+                            Button(Copy.inviteLater) { model.respond(.later) }.a11yTitle(Copy.inviteLater).buttonStyle(SharedControlStyle())
                             Button(Copy.dismiss) { model.respond(.dismissBreak) }.a11yTitle(Copy.dismiss).buttonStyle(SharedControlStyle())
                         }
                         VStack(alignment: .leading, spacing: Theme.s) {
                             HStack(spacing: Theme.s) {
-                                Button(Copy.startBreak) { model.startBreak() }.a11yTitle(Copy.startBreak).buttonStyle(PrimaryButtonStyle())
+                                Button(Copy.inviteStart) { model.startBreak() }.a11yTitle(Copy.inviteStart).buttonStyle(PrimaryButtonStyle())
                                 Button(Copy.dismiss) { model.respond(.dismissBreak) }.a11yTitle(Copy.dismiss).buttonStyle(SharedControlStyle())
                             }
-                            Button(Copy.later) { model.respond(.later) }.a11yTitle(Copy.later).buttonStyle(SharedControlStyle())
+                            Button(Copy.inviteLater) { model.respond(.later) }.a11yTitle(Copy.inviteLater).buttonStyle(SharedControlStyle())
                         }
                     }
                     DisclosureGroup(isExpanded: Binding(get: { model.whyExpanded }, set: { model.whyExpanded = $0 })) {
@@ -199,14 +199,22 @@ struct SharedPromptSection: View {
                         Text(Copy.why).font(Theme.medium(13)).foregroundStyle(Theme.accent)
                     }
                 default:
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(model.breakTracker?.title ?? Copy.breakingTitle).font(Theme.heading(15))
-                        Spacer()
-                        Text(model.breakTracker?.countdown ?? "2:00").font(Theme.mono(15, .bold))
-                    }
-                    HStack(spacing: Theme.s) {
-                        Button(Copy.tookBreak) { model.endBreak(took: true) }.a11yTitle(Copy.tookBreak).buttonStyle(PrimaryButtonStyle())
-                        Button(Copy.skip) { model.endBreak(took: false) }.a11yTitle(Copy.skip).buttonStyle(SharedControlStyle())
+                    // The Break room is on screen; this mirrors its way out.
+                    if let g = model.guided, g.phase == .summary {
+                        Text(Copy.summaryTitle).font(Theme.heading(15))
+                        Text(Copy.summaryMoves(g.matchedCount, g.routine.moves.count)).font(Theme.body(13)).foregroundStyle(Theme.secondaryText)
+                        HStack(spacing: Theme.s) {
+                            Button(Copy.summaryDone) { model.finishBreak(done: true) }.a11yTitle(Copy.summaryDone).buttonStyle(PrimaryButtonStyle())
+                            Button(Copy.summaryClose) { model.finishBreak(done: false) }.a11yTitle(Copy.summaryClose).buttonStyle(SharedControlStyle())
+                        }
+                    } else {
+                        Text(Copy.breakingTitle).font(Theme.heading(15))
+                        if let g = model.guided, let m = g.current, case .watch(let i) = g.phase {
+                            Text("\(Copy.roomMoveOf(i + 1, g.routine.moves.count)) · \(m.name)").font(Theme.body(13)).foregroundStyle(Theme.secondaryText)
+                        } else if let g = model.guided, let m = g.current, case .move(let i) = g.phase {
+                            Text("\(Copy.roomMoveOf(i + 1, g.routine.moves.count)) · \(m.name)").font(Theme.body(13)).foregroundStyle(Theme.secondaryText)
+                        }
+                        Button(Copy.roomEndBreak) { model.leaveBreak() }.a11yTitle(Copy.roomEndBreak).buttonStyle(SharedControlStyle())
                     }
                 }
             }

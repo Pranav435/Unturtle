@@ -49,7 +49,6 @@ final class AppModel {
     private(set) var scenePrompt: SceneCheck.Prompt?
     private(set) var someoneNear = false
     private(set) var someoneElse = false
-    private(set) var breakTracker: BreakTracker?
     /// The Reason under "Why am I seeing this?".
     private(set) var reason = ""
     /// The whole Policy log, oldest first.
@@ -102,6 +101,11 @@ final class AppModel {
     private(set) var setupHint: SetupHint?
     /// The Break room listens here for holds, reps and the summary (cue tones, music intensity).
     @ObservationIgnored var onBreakEvent: ((BreakEvent) -> Void)?
+    /// Some app is using an input device right now (CallMonitor), whether or not prompts hold for it.
+    @ObservationIgnored private var micInUse = false
+    @ObservationIgnored private var callMonitor: CallMonitor?
+    /// Today's key; a different key on a later check starts a new day.
+    @ObservationIgnored private var dayKey: String
 
     enum PauseReason: Equatable { case manual, offHours }
     enum PauseDuration: CaseIterable { case halfHour, hour, untilTomorrow }
@@ -112,7 +116,7 @@ final class AppModel {
         didSet { UserDefaults.standard.set(sound, forKey: Keys.sound); session.sound = sound }
     }
     var keepHistory: Bool {
-        didSet { UserDefaults.standard.set(keepHistory, forKey: Keys.keepHistory); history.enabled = keepHistory }
+        didSet { UserDefaults.standard.set(keepHistory, forKey: Keys.keepHistory); history.enabled = keepHistory && !demo }
     }
     var edgeGlow: Bool {
         didSet { UserDefaults.standard.set(edgeGlow, forKey: Keys.edgeGlow); syncEdgeGlow() }
@@ -137,11 +141,17 @@ final class AppModel {
     }
     /// Invite after this long sitting (20–90).
     var sitLimitMinutes: Int = 50 {
-        didSet { UserDefaults.standard.set(sitLimitMinutes, forKey: Keys.sitLimit) }
+        didSet {
+            UserDefaults.standard.set(sitLimitMinutes, forKey: Keys.sitLimit)
+            perform(.setSitLimit(minutes: sitLimitMinutes))
+        }
     }
     /// Hold prompts while any app uses the microphone.
     var holdDuringCalls: Bool = true {
-        didSet { UserDefaults.standard.set(holdDuringCalls, forKey: Keys.holdDuringCalls) }
+        didSet {
+            UserDefaults.standard.set(holdDuringCalls, forKey: Keys.holdDuringCalls)
+            syncCall()
+        }
     }
     var workHours = WorkHours() {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(workHours), forKey: Keys.workHours) }
@@ -157,11 +167,15 @@ final class AppModel {
         case .calibrating: "Monitoring on · calibrating"
         case .monitoring, .breaking:
             held ? "Meeting mode · prompts held"
+                : onCall ? "On a call · prompts held"
                 : mode == .breaking ? "Monitoring on · break"
                 : scenePrompt != nil ? "Monitoring on · camera moved?"
                 : someoneNear && holdWhenSomeoneNear ? "Someone's here · prompts held"
                 : "Monitoring on"
-        case .paused: "Paused · camera not read"
+        case .paused:
+            pauseReason == .offHours ? "Off hours · camera off"
+                : pausedUntil.map { "Paused until \($0.formatted(date: .omitted, time: .shortened)) · camera off" }
+                ?? "Paused · camera off"
         case .consent, .off: "Camera off"
         }
     }
@@ -172,12 +186,6 @@ final class AppModel {
     var furthestText: String {
         guard mode != .calibrating, let v = furthestScore else { return "—" }
         return "\(max(0, Int((v * 100).rounded())))%"
-    }
-
-    /// Today's counts, in `Copy.statLabels` order.
-    var todayValues: [Int] {
-        let s = stats
-        return [s.prompts, s.corrected, s.breaks, s.snoozed, s.dismissed, s.wrong]
     }
 
     var calibrationFraction: Double { min(1, calibrationSeconds / calibrationTotal) }
@@ -288,6 +296,9 @@ final class AppModel {
         config.sound = soundOn
         config.clock = SimClock(demo: demo)
         config.holdWhenSomeoneNear = holdNear
+        config.sitLimit = min(90, max(20, d.integer(forKey: Keys.sitLimit)))
+        // The Break room runs in real time in Demo mode so people can follow it; the Autopilot keeps the fast clock.
+        config.breakSpeed = demo && !autopilot ? 1 : speed
         // The stock clip is a fixed camera: no Camera moved checks in Demo mode (ADR 0006).
         config.sceneChecks = !demo
         if !demo, let data = d.data(forKey: Keys.baseline), let b = try? JSONDecoder().decode(Baseline.self, from: data) {
@@ -295,8 +306,12 @@ final class AppModel {
             config.savedLoosening = (d.stringArray(forKey: Keys.loosening) ?? []).compactMap(Posture.init(rawValue:))
         }
         if !demo { config.savedHolds = d.array(forKey: Keys.holds) as? [Double] ?? [] }
+        let today = config.clock.dayKey(0)
+        dayKey = today
+        // Demo mode never reads or writes your real day (its day key is "demo").
+        history = HistoryStore(fileURL: HistoryStore.defaultURL(), enabled: !demo && d.bool(forKey: Keys.keepHistory), today: today)
+        if !demo { config.today = history.record }
         session = Session(config: config)
-        history = HistoryStore(fileURL: HistoryStore.defaultURL(), enabled: d.bool(forKey: Keys.keepHistory))
 
         if demo, let url = Bundle.main.url(forResource: "demo-camera", withExtension: "mp4") {
             let v = VideoFileFrameSource(url: url)
@@ -327,6 +342,12 @@ final class AppModel {
         if !demo {
             cameras = CameraList.available()
             cameraWatcher = CameraWatcher { [weak self] in self?.cameras = CameraList.available() }
+        }
+        if !demo {
+            callMonitor = CallMonitor { [weak self] on in
+                self?.micInUse = on
+                self?.syncCall()
+            }
         }
         if autopilot { autopilotRunner = AutopilotRunner(model: self) }
         if !demo, UserDefaults.standard.bool(forKey: Keys.consented),
@@ -401,15 +422,7 @@ final class AppModel {
         }
     }
 
-    func startBreak() {
-        perform(.startBreak)
-        if mode == .breaking { announce(Copy.breakingTitle, priority: .medium) }
-    }
-
-    func endBreak(took: Bool) {
-        perform(.endBreak(took: took))
-        if !took { announceLastLog() } // "Break skipped. Quiet for 10 min."
-    }
+    func startBreak() { perform(.startBreak) }
 
     func toggleMeeting() {
         perform(.toggleMeeting)
@@ -456,6 +469,10 @@ final class AppModel {
     private func checkSchedule(_ now: Double) {
         guard now - lastHoursCheck >= 5 else { return }
         lastHoursCheck = now
+        if !demo, case let key = session.config.clock.dayKey(session.sim), key != dayKey {
+            dayKey = key
+            perform(.newDay)
+        }
         if mode == .paused, let until = pausedUntil, Date() >= until { resume(); return }
         guard !demo, workHours.enabled else {
             if pauseReason == .offHours { resume() }
@@ -467,6 +484,14 @@ final class AppModel {
         } else if working && pauseReason == .offHours {
             resume()
         }
+    }
+
+    /// Prompts hold while some app uses the microphone, if the setting allows (DECISIONS 50).
+    private func syncCall() {
+        let want = micInUse && holdDuringCalls
+        guard want != session.onCall else { return }
+        perform(.setOnCall(want))
+        if isLive { announce(want ? Copy.callOn : Copy.callOff, priority: .medium) }
     }
 
     /// Speaks the Policy log line a response just wrote, so a choice is never silent to VoiceOver.
@@ -493,7 +518,8 @@ final class AppModel {
     func openMain() { openWindow?("main"); NSApp.activate() }
     /// "Turn on camera…" in the menu bar, and Recalibrate while the camera is off.
     func openConsent() { openWindow?("consent"); NSApp.activate() }
-    func openToday() { openWindow?("today"); NSApp.activate() }
+    /// Today lives in the main window now.
+    func openToday() { openMain() }
     func openSettings() { openWindow?("settings"); NSApp.activate() }
 
     func quit() {
@@ -504,17 +530,20 @@ final class AppModel {
     // MARK: Phase 3 actions (stubs until integration; docs/phase3-design.md)
 
     /// Menu bar and dashboard: a Break now, without an invite.
-    func takeBreakNow() {}
+    func takeBreakNow() { perform(.takeBreakNow) }
     /// Break room: Space, "Skip move".
-    func skipMove() {}
+    func skipMove() { perform(.skipMove) }
     /// Break room "Keep going?": Continue.
-    func keepGoing() {}
+    func keepGoing() { perform(.keepGoing) }
     /// Break room "Keep going?": That's enough.
-    func enough() {}
+    func enough() { perform(.enough) }
     /// Break room: Esc, "End break" → the summary.
-    func leaveBreak() {}
+    func leaveBreak() { perform(.leaveBreak) }
     /// Summary: Done (true) counts the Break; Close (false) counts it as skipped.
-    func finishBreak(done: Bool) {}
+    func finishBreak(done: Bool) {
+        perform(.endBreak(took: done))
+        if !done { announceLastLog() } // "Break skipped. Quiet for 10 min."
+    }
     func toggleMute() { musicMuted.toggle() }
     /// nil: the system default camera. A different camera sees you from a new angle, so a
     /// running session re-baselines (10 s comfortable; Lines carry over).
@@ -532,13 +561,10 @@ final class AppModel {
         switch shownLevel {
         case 1, 2: respond(.dismissNudge)
         case 3: startBreak()
-        case 4: endBreak(took: true)
+        case 4: if guided?.phase == .summary { finishBreak(done: true) } else { leaveBreak() }
         default: openMain()
         }
     }
-
-    /// The main window reports whether it is on screen, so the preview slot fills only then.
-    func setPreviewVisible(_ visible: Bool) { pipeline.setPreviewWanted(visible) }
 
     // MARK: Session plumbing
 
@@ -573,7 +599,9 @@ final class AppModel {
         apply(session.tick(frames: frames, background: checks, dtReal: dtReal), syncing: false)
 
         let step = session.mode == .calibrating ? session.calibrator.step : nil
-        if let video, let cue = director.director.update(mode: session.mode, calibrationStep: step, detectorState: session.detector?.state,
+        if let video, let cue = director.director.update(mode: session.mode, calibrationStep: step,
+                                                 standingMove: session.guided?.current?.standing == true,
+                                                 detectorState: session.detector?.state,
                                                  clipTime: video.currentTime, dtReal: dtReal) {
             video.apply(cue)
             director.lastLabel = cue.label
@@ -598,12 +626,24 @@ final class AppModel {
         for effect in effects {
             switch effect {
             case .showPrompt(let level, let posture):
-                if level == 3 { whyExpanded = false }
                 backNote = false
                 promptPosture = posture
                 panels.show(level: level)
                 panels.relayout()
                 announce(Copy.announcement(level: level, posture: posture), priority: .high)
+            case .showInvite(let reason):
+                whyExpanded = false
+                backNote = false
+                inviteReason = reason
+                panels.show(level: 3)
+                panels.relayout()
+                announce("\(Copy.inviteTitle(reason)) \(Copy.inviteSub(reason, fallback: session.policy.posture))", priority: .high)
+            case .breakEvent(let e):
+                onBreakEvent?(e)
+                announceBreak(e)
+            case .persistDay(let record):
+                history.save(record)
+                events = record.events
             case .hidePrompts:
                 backNote = false
                 panels.hidePrompts()
@@ -621,6 +661,11 @@ final class AppModel {
                 }
             case .calibrationStep(let step):
                 speak(Copy.calibrationSpeech(step, rebaseline: session.calibrator.kind == .rebaseline))
+                if step == .done, session.calibrator.kind == .full, let b = session.detector?.base {
+                    setupHint = SetupHint.from(b)
+                } else if step == .comfortable {
+                    setupHint = nil
+                }
             case .backgroundReference:
                 pipeline.requestBackgroundReference()
             case .scenePrompt(let prompt):
@@ -643,7 +688,7 @@ final class AppModel {
                 announce(text, priority: .medium)
             case .event(let e):
                 history.add(e)
-                events = history.events
+                if !demo { events = history.events }
             case .persist(let b, let loosening):
                 guard !demo else { break }
                 UserDefaults.standard.set(try? JSONEncoder().encode(b), forKey: Keys.baseline)
@@ -651,9 +696,6 @@ final class AppModel {
             case .persistHolds(let holds):
                 guard !demo else { break }
                 UserDefaults.standard.set(holds, forKey: Keys.holds)
-            case .signal(let s):
-                announce("\(s.rawValue), done", priority: .medium)
-                panels.relayout()
             }
         }
         if syncing { sync() }
@@ -686,7 +728,13 @@ final class AppModel {
         set(\.scenePrompt, session.scene.prompt)
         set(\.someoneNear, session.someoneNear)
         set(\.someoneElse, session.someoneElse)
-        set(\.breakTracker, session.breakTracker)
+        set(\.guided, session.guided)
+        set(\.inviteReason, session.inviteReason)
+        set(\.currentSit, session.sitting.current)
+        set(\.todaySitting, session.sitting.today)
+        set(\.longestSit, session.sitting.longest)
+        set(\.daySegments, session.day.segments)
+        set(\.onCall, session.onCall)
         set(\.reason, session.policy.reason)
         if session.policy.log.count != log.count { log = session.policy.log }
         set(\.stats, session.stats)
@@ -704,7 +752,7 @@ final class AppModel {
 
     private func modeChanged(from old: SessionMode) {
         if mode == .calibrating { openWindow?("calibration") } else if old == .calibrating { dismissWindow?("calibration") }
-        if mode == .breaking { panels.showBreak() } else if old == .breaking { panels.hideBreak() }
+        if mode == .breaking { musicMuted = false; panels.showBreak() } else if old == .breaking { panels.hideBreak() }
         if mode == .paused || mode == .off { sparkline.removeAll() }
         syncCapture()
     }
@@ -745,6 +793,21 @@ final class AppModel {
         } else if !autopilot {
             speech.stopSpeaking(at: .immediate)
             speech.speak(AVSpeechUtterance(string: text))
+        }
+    }
+
+    /// The Break room speaks through VoiceOver only: each move as it's shown, each completed
+    /// hold, a move the camera couldn't confirm, "Keep going?" and the summary.
+    private func announceBreak(_ e: BreakEvent) {
+        guard let g = session.guided else { return }
+        let total = g.routine.moves.count
+        switch e {
+        case .watch(let i): announce(Copy.announceMove(g.routine.moves[i], i + 1, total), priority: .high)
+        case .held: announce(Copy.announceHeld, priority: .medium)
+        case .movedOn: announce(Copy.announceMovedOn, priority: .medium)
+        case .keepGoingAsked: announce("\(Copy.keepGoingTitle) \(Copy.keepGoingSub(total - 1))", priority: .high)
+        case .summary: announce(Copy.announceSummary(g.matchedCount, total, onFeet: g.onFeet), priority: .high)
+        default: break
         }
     }
 

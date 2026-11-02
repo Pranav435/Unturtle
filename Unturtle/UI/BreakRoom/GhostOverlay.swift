@@ -79,7 +79,7 @@ struct GhostOverlay: View {
         let origin = map.point(x: mid.x, y: mid.y)
 
         if let move {
-            let pose = reduceMotion ? Self.target(of: move.ghost) : move.ghost.pose(at: t)
+            let pose = reduceMotion ? move.ghost.target : move.ghost.pose(at: t)
             drawGhost(&context, pose: pose, origin: origin, unit: unit)
         }
         if let lm { drawUser(&context, lm, map: map) }
@@ -138,19 +138,5 @@ struct GhostOverlay: View {
             context.fill(Path(ellipseIn: rect), with: .color(hit ? Theme.green : .white.opacity(0.85)))
             context.stroke(Path(ellipseIn: rect), with: .color(.white), lineWidth: 2)
         }
-    }
-
-    /// The pose furthest from the clip's first key: the position the move asks for.
-    static func target(of clip: GhostClip) -> GhostPose {
-        guard let first = clip.keys.first else { return GhostClip.neutral }
-        func distance(_ p: GhostPose) -> Double {
-            var d = abs(p.headRoll - first.pose.headRoll) / 30 + abs(p.headYaw - first.pose.headYaw) / 30
-            for (joint, v) in p.joints {
-                let o = first.pose.joints[joint] ?? v
-                d += hypot(v.x - o.x, v.y - o.y)
-            }
-            return d
-        }
-        return clip.keys.max { distance($0.pose) < distance($1.pose) }?.pose ?? first.pose
     }
 }
