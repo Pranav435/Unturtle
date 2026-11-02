@@ -129,10 +129,23 @@ final class PanelController {
         if let other, other.isVisible { top = other.frame.minY - Theme.m }
         panel.topRight = NSPoint(x: vf.maxX - Theme.panelInset, y: top)
         panel.fit()
-        let wasVisible = panel.isVisible
-        if !wasVisible { panel.alphaValue = 0 }
+        let wasVisible = panel.isVisible && panel.alphaValue > 0
+        let target = panel.frame
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if !wasVisible {
+            panel.alphaValue = 0
+            // Enter with a fade and an 8 pt slide from the right; fade only with Reduce Motion.
+            if !reduceMotion { panel.setFrame(target.offsetBy(dx: 8, dy: 0), display: false) }
+        }
         if key { panel.makeKeyAndOrderFront(nil) } else { panel.orderFrontRegardless() }
-        if !wasVisible { fade(panel, to: 1) }
+        if !wasVisible {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.2
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                panel.animator().alphaValue = 1
+                if !reduceMotion { panel.animator().setFrame(target, display: true) }
+            }
+        }
     }
 
     private func dismiss(_ panel: FloatingPanel?) {

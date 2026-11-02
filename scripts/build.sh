@@ -4,7 +4,8 @@
 # Why the mirror: inside ~/Documents (iCloud-coordinated), xcodebuild can block forever in
 # NSFileCoordinator before it reads the project (seen on this Mac when run from an agent
 # sandbox). Building from a mirror outside ~/Documents avoids the coordinated read.
-# Set UNTURTLE_BUILD_IN_PLACE=1 to build in place instead.
+# Set UNTURTLE_BUILD_IN_PLACE=1 to build in place instead. UNTURTLE_MIRROR and UNTURTLE_OUT
+# let parallel builds use their own mirror and output folder.
 set -euo pipefail
 CONFIG="${1:-Debug}"
 ROOT="${0:A:h:h}"
@@ -14,11 +15,12 @@ if [[ "${UNTURTLE_BUILD_IN_PLACE:-0}" == "1" ]]; then
   xcodebuild -project Unturtle.xcodeproj -scheme Unturtle -configuration "$CONFIG" -derivedDataPath build build
   exit 0
 fi
-MIRROR="${TMPDIR:-/tmp}/unturtle-build-mirror"
+MIRROR="${UNTURTLE_MIRROR:-${TMPDIR:-/tmp}/unturtle-build-mirror}"
+OUT="${UNTURTLE_OUT:-$ROOT/build}"
 mkdir -p "$MIRROR"
 rsync -a --delete --exclude build --exclude .git --exclude .build --exclude dist "$ROOT/" "$MIRROR/"
 (cd "$MIRROR" && xcodebuild -project Unturtle.xcodeproj -scheme Unturtle -configuration "$CONFIG" -derivedDataPath build build)
-mkdir -p "build/Build/Products/$CONFIG"
-rm -rf "build/Build/Products/$CONFIG/Unturtle.app"
-ditto "$MIRROR/build/Build/Products/$CONFIG/Unturtle.app" "build/Build/Products/$CONFIG/Unturtle.app"
-echo "App: $ROOT/build/Build/Products/$CONFIG/Unturtle.app"
+mkdir -p "$OUT/Build/Products/$CONFIG"
+rm -rf "$OUT/Build/Products/$CONFIG/Unturtle.app"
+ditto "$MIRROR/build/Build/Products/$CONFIG/Unturtle.app" "$OUT/Build/Products/$CONFIG/Unturtle.app"
+echo "App: $OUT/Build/Products/$CONFIG/Unturtle.app"

@@ -262,7 +262,7 @@ final class AppModel {
     func togglePause() { perform(.togglePause) }
 
     func recalibrate() {
-        if mode == .consent || mode == .off { openWindow?("consent"); return }
+        if mode == .consent || mode == .off { openConsent(); return }
         perform(.recalibrate)
     }
 
@@ -278,6 +278,8 @@ final class AppModel {
     }
 
     func openMain() { openWindow?("main"); NSApp.activate() }
+    /// "Turn on camera…" in the menu bar, and Recalibrate while the camera is off.
+    func openConsent() { openWindow?("consent"); NSApp.activate() }
     func openToday() { openWindow?("today"); NSApp.activate() }
     func openSettings() { openWindow?("settings"); NSApp.activate() }
 
