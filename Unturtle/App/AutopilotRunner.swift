@@ -21,6 +21,11 @@ final class AutopilotRunner {
         guard !finished, index < Autopilot.steps.count else { return }
         let step = Autopilot.steps[index]
         let now = CACurrentMediaTime()
+        // The stock clip's lean is a clear slouch, but if Calibration ever asks, take the standard lines.
+        if model.autopilotSession.calibrator.step == .slouchUnclear {
+            out("AUTOPILOT slouch unclear, using standard lines")
+            model.perform(.useStandardLines)
+        }
         if !delayDone {
             guard now - phaseStart >= step.delay else { return }
             delayDone = true
