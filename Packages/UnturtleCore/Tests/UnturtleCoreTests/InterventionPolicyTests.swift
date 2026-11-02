@@ -125,8 +125,8 @@ import UnturtleReplay
         run(&p, ok, 1300, 1300, endurance: e)
         #expect(p.level == 0)                        // once per fresh start
         p.freshStart()
-        do { let ok = run(&p, ok, 1301, 1301, endurance: e) == 0; #expect(ok) }     // the shared budget: 30 min since the last invite
-        do { let ok = run(&p, ok, 1800, 1800, endurance: e) == 3; #expect(ok) }
+        // After "Later (20 min)" the snooze, not the 30-minute budget, gates the next invite.
+        do { let ok = run(&p, ok, 1301, 1301, endurance: e) == 3; #expect(ok) }
     }
 
     @Test func enduranceWaitsForThreeHolds() {
@@ -184,9 +184,8 @@ extension InterventionPolicyTests {
         run(&p, ok, 0, 0, sittingDue: true, sitMinutes: 50)
         p.respond(.later, now: 1)
         do { let l = run(&p, ok, 2, 1200, sittingDue: true, sitMinutes: 50); #expect(l == 0) }      // snoozed 20 min
-        // The shared budget (30 min since the first invite) is the later gate.
-        do { let l = run(&p, ok, 1201, 1799, sittingDue: true, sitMinutes: 50); #expect(l == 0) }
-        do { let l = run(&p, ok, 1800, 1800, sittingDue: true, sitMinutes: 50); #expect(l == 3) }
+        // "Later (20 min)" means 20: the snooze replaces the 30-minute budget.
+        do { let l = run(&p, ok, 1201, 1201, sittingDue: true, sitMinutes: 50); #expect(l == 3) }
     }
 
     @Test func aNudgeComesBeforeALongSit() {

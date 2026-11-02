@@ -63,10 +63,10 @@ import Testing
         #expect(c.due)
     }
 
-    @Test func newDayResetsEverythingButTheLimit() {
+    @Test func newDayResetsTodaysTotalsButKeepsTheSitInProgress() {
         var c = SittingClock(limit: 1800, today: 100, longest: 50)
         sit(&c, 10)
         c.newDay()
-        #expect(c.current == 0 && c.today == 0 && c.longest == 0 && c.limit == 1800)
+        #expect(c.current == 10 && c.today == 0 && c.longest == 0 && c.limit == 1800)
     }
 }

@@ -25,21 +25,24 @@ public struct HistoryStore: Sendable {
     public let fileURL: URL
     public var enabled: Bool
     /// The day this store is for (`SimClock.dayKey`).
-    public let today: String
+    /// Today's key; a saved record for a later day moves it there.
+    public private(set) var today: String
     /// Today's record, or nil when nothing has been kept yet.
     public private(set) var record: DayRecord?
 
     public var events: [EventSummary] { record?.events ?? [] }
 
-    /// Loads today's record from `fileURL` if present and from `today`.
+    /// Loads today's record from `fileURL` if present and from `today`. A file from another day
+    /// (or an older format) is deleted, even with history off: history is today only.
     public init(fileURL: URL, enabled: Bool, today: String) {
         self.fileURL = fileURL
         self.enabled = enabled
         self.today = today
-        if let data = try? Data(contentsOf: fileURL),
-           let loaded = try? JSONDecoder().decode(DayRecord.self, from: data),
-           loaded.day == today {
+        guard let data = try? Data(contentsOf: fileURL) else { return }
+        if let loaded = try? JSONDecoder().decode(DayRecord.self, from: data), loaded.day == today {
             record = loaded
+        } else {
+            try? FileManager.default.removeItem(at: fileURL)
         }
     }
 
@@ -60,6 +63,7 @@ public struct HistoryStore: Sendable {
 
     /// Replaces today's record (the Session's `.persistDay`). A record for another day starts that day.
     public mutating func save(_ r: DayRecord) {
+        today = r.day
         guard enabled else { return }
         record = r
         write(r)

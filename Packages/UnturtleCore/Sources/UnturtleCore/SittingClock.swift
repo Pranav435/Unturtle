@@ -49,7 +49,8 @@ public struct SittingClock: Sendable, Equatable {
         offSeatFor = 0
     }
 
+    /// Today's totals start over; a sit in progress (across midnight, or through Delete my history) goes on.
     public mutating func newDay() {
-        current = 0; today = 0; longest = 0; offSeatFor = 0
+        today = 0; longest = 0
     }
 }

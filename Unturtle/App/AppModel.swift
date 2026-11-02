@@ -540,6 +540,8 @@ final class AppModel {
 
     func deleteHistory() {
         history.deleteAll()   // in Demo mode `history` is the throwaway store
+        // Session holds today too; without this the next save (≤ 60 s) would write it all back.
+        perform(.clearToday)
         events = history.events
         panels.toast(Copy.historyDeleted)
         announce(Copy.historyDeleted, priority: .medium)
@@ -628,7 +630,7 @@ final class AppModel {
         syncCapture()
         // Time with no live tick (paused, consent, off, lock, sleep) still passes on the real clock.
         if suspended || !isLive {
-            session.idle(seconds: gap)
+            session.idle(seconds: gap, away: suspended)
             sync()
             autopilotRunner?.tick()
             return
@@ -840,6 +842,10 @@ final class AppModel {
 
     private func systemResume() {
         guard suspended else { return }
+        // The timer doesn't fire during sleep: book the whole gap as away before it's lost.
+        let now = CACurrentMediaTime()
+        session.idle(seconds: max(0, now - lastTick), away: true)
+        lastTick = now
         suspended = false
         if session.detector != nil { perform(.resetDetector) }
         syncCapture()

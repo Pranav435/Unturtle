@@ -242,6 +242,8 @@ public struct InterventionPolicy: Sendable {
             level = 4
         case .later:
             snoozeUntil = now + 20 * min
+            // "Later (20 min)" means 20, so the snooze replaces the 30-minute invite budget.
+            lastInviteAt = nil
             note(now, "Remind me later \u{2192} nothing for 20 min.")
             level = 0
         case .dismissBreak:

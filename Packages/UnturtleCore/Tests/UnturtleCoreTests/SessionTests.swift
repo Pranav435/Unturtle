@@ -149,7 +149,8 @@ import UnturtleReplay
         #expect(!fx.contains { if case .showPrompt(3, _) = $0 { true } else { false } })
         #expect(r.s.shownLevel == 3)
         let start = r.perform(.startBreak)
-        #expect(start.has(.breakEvent(.watch(0))))
+        #expect(start.has(.hidePrompts))
+        #expect(r.s.guided?.phase == .watch(0))
         #expect(r.s.mode == .breaking)
         #expect(r.s.guided?.routine.reason == .posture(.headDrop))
         // Valid at once, whatever the phase.
@@ -181,8 +182,8 @@ import UnturtleReplay
         var calm = Rig()
         calm.calibrate()
         calm.run(5, me)
-        let fx = calm.perform(.takeBreakNow)
-        #expect(fx.has(.breakEvent(.watch(0))))
+        _ = calm.perform(.takeBreakNow)
+        #expect(calm.s.guided?.phase == .watch(0))   // `.watch(0)` itself comes with the first tick
         #expect(calm.s.mode == .breaking)
         #expect(calm.s.guided?.routine.reason == .manual)
         do { let ok = calm.perform(.takeBreakNow) == []; #expect(ok) }       // one break at a time

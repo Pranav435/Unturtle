@@ -79,6 +79,8 @@ public enum SessionAction: Sendable, Equatable {
     case setSitLimit(minutes: Int)
     /// The first tick of a new local day: reset sitting, the day log and counts.
     case newDay
+    /// "Delete my history": today's counts, events and Day strip start over; the sit in progress goes on.
+    case clearToday
     case toggleMeeting
     /// Pause, or Resume to the mode before the pause.
     case togglePause
@@ -606,6 +608,13 @@ public struct Session: Sendable {
             sinceDaySave = 0
             policy.note(sim, "New day \u{2192} sitting, the day strip and counts start over.")
             fx.append(.persistDay(dayRecord()))
+        case .clearToday:
+            sitting.newDay()
+            day = DayLog()
+            stats = TodayStats()
+            dayEvents = []
+            sinceDaySave = 0
+            policy.note(sim, "History deleted \u{2192} today's counts and day strip start over.")
         case .toggleMeeting:
             held.toggle()
             if held {
@@ -621,6 +630,10 @@ public struct Session: Sendable {
                 mode = modeBeforePause
                 rearmScene()
             } else if mode == .calibrating || mode == .monitoring || mode == .breaking {
+                // A pause ends a Break (counted as skipped) and hides any prompt: its buttons
+                // can't act while paused, and a Work hours pause may last all night.
+                if mode == .breaking { fx += perform(.endBreak(took: false)) }
+                fx += clearPrompts()
                 modeBeforePause = mode
                 mode = .paused
             }
@@ -654,19 +667,23 @@ public struct Session: Sendable {
         detector!.stood = false
         standing = false
         guided = GuidedBreak(routine: Routines.make(for: reason))
-        return [.breakEvent(.watch(0))]
+        // The first tick emits `.watch(0)`, once the Break room is on screen.
+        return []
     }
 
     /// Real time that passed without a live tick (paused, consent, off, screen lock, sleep).
     /// Real mode only: the clock keeps up with the wall clock so labels and buckets stay true,
     /// cooldowns and snoozes run out in real time, and the ladder's own timers are held.
     /// Demo mode ignores it (its clock is the sim clock).
-    public mutating func idle(seconds: Double) {
+    /// `away`: the Mac was locked, asleep or switched to another user, so the user most likely
+    /// left the seat; that counts toward ending the current sit. A pause doesn't (you may still sit).
+    public mutating func idle(seconds: Double, away: Bool = false) {
         guard !config.clock.demo, seconds > 0 else { return }
-        // A pause is off time on the Day strip (a tick doesn't run while paused).
-        if mode == .paused {
-            day.record(.off, from: config.clock.secondsOfDay(sim), to: config.clock.secondsOfDay(sim + seconds))
+        // A pause is off time on the Day strip (a tick doesn't run while paused); a lock or sleep is away.
+        if mode == .paused || away {
+            day.record(away ? .away : .off, from: config.clock.secondsOfDay(sim), to: config.clock.secondsOfDay(sim + seconds))
         }
+        if away { sitting.advance(dtSim: seconds, presence: .offSeat) }
         sim += seconds
         policy.hold(seconds)
     }
