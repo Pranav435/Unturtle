@@ -9,13 +9,14 @@ struct SummaryCard: View {
 
     var body: some View {
         RoomCard {
-            VStack(spacing: 22) {
-                VStack(spacing: 8) {
+            VStack(spacing: 26) {
+                VStack(spacing: 12) {
+                    MovePills(outcomes: guided.outcomes, current: nil)
                     Text(Copy.summaryTitle)
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Color.white.opacity(0.85))
                     Text(Copy.summaryMoves(guided.matchedCount, guided.routine.moves.count))
-                        .font(.system(size: 32, weight: .bold))
+                        .font(.system(size: 34, weight: .bold))
                         .foregroundStyle(Color.white)
                     if guided.onFeet >= 1 {
                         Text(Copy.summaryOnFeet(guided.onFeet))
@@ -24,16 +25,21 @@ struct SummaryCard: View {
                     }
                 }
                 .multilineTextAlignment(.center)
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Copy.announceSummary(guided.matchedCount, guided.routine.moves.count, onFeet: guided.onFeet))
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($titleFocused)
 
-                HStack(spacing: 12) {
-                    Button(Copy.summaryDone) { model.finishBreak(done: true) }
-                        .buttonStyle(RoomButtonStyle(primary: true))
-                        .accessibilityLabel(Copy.summaryDone)
+                VStack(spacing: 6) {
+                    Button { model.finishBreak(done: true) } label: {
+                        Text(Copy.summaryDone).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(RoomButtonStyle(kind: .primary))
+                    .roomControl()
+                    .accessibilityLabel(Copy.summaryDone)
                     Button(Copy.summaryClose) { model.finishBreak(done: false) }
-                        .buttonStyle(RoomButtonStyle())
+                        .buttonStyle(RoomButtonStyle(kind: .plain))
+                        .roomControl()
                         .accessibilityLabel(Copy.summaryClose)
                 }
             }

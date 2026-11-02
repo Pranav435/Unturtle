@@ -1,17 +1,16 @@
 import SwiftUI
 import UnturtleCore
 
-/// Shared dark card chrome for the Keep going and Summary cards.
+/// Shared glass card for the Keep going and Summary cards: centred, generous padding.
 struct RoomCard<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
         content
-            .padding(32)
-            .frame(width: 420)
-            .background(Color(white: 0.08).opacity(0.94), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
-            .shadow(color: .black.opacity(0.35), radius: 24, y: 8)
+            .padding(.horizontal, 48)
+            .padding(.vertical, 40)
+            .frame(width: 480)
+            .roomGlass(radius: 28)
     }
 }
 
@@ -23,27 +22,32 @@ struct KeepGoingCard: View {
 
     var body: some View {
         RoomCard {
-            VStack(spacing: 20) {
-                VStack(spacing: 6) {
+            VStack(spacing: 26) {
+                VStack(spacing: 14) {
+                    MovePills(outcomes: guided.outcomes, current: nil)
                     Text(Copy.keepGoingTitle)
-                        .font(.system(size: 26, weight: .bold))
+                        .font(.system(size: 28, weight: .bold))
                         .foregroundStyle(Color.white)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityFocused($titleFocused)
                     Text(Copy.keepGoingSub(remainingMoves))
-                        .font(.system(size: 16))
+                        .font(.system(size: 17))
                         .foregroundStyle(Color.white.opacity(0.85))
                 }
                 .multilineTextAlignment(.center)
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(Copy.keepGoingTitle) \(Copy.keepGoingSub(remainingMoves))")
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($titleFocused)
 
-                HStack(spacing: 12) {
-                    Button(Copy.keepGoingContinue) { model.keepGoing() }
-                        .buttonStyle(RoomButtonStyle(primary: true))
-                        .accessibilityLabel(Copy.keepGoingContinue)
+                VStack(spacing: 6) {
+                    Button { model.keepGoing() } label: {
+                        Text(Copy.keepGoingContinue).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(RoomButtonStyle(kind: .primary))
+                    .roomControl()
+                    .accessibilityLabel(Copy.keepGoingContinue)
                     Button(Copy.keepGoingEnough) { model.enough() }
-                        .buttonStyle(RoomButtonStyle())
+                        .buttonStyle(RoomButtonStyle(kind: .plain))
+                        .roomControl()
                         .accessibilityLabel(Copy.keepGoingEnough)
                 }
             }

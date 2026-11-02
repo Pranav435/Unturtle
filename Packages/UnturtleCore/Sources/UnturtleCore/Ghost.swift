@@ -81,9 +81,9 @@ public struct GhostClip: Sendable, Equatable {
         return GhostPose(joints: joints, headRoll: a.headRoll + (b.headRoll - a.headRoll) * f, headYaw: a.headYaw + (b.headYaw - a.headYaw) * f)
     }
 
-    /// A person sitting at a laptop: face height ≈ 0.57 shoulder widths, hands in the lap.
+    /// A person sitting at a laptop: head ≈ 0.40 wide × 0.50 tall shoulder widths, centred on the ears, hands in the lap.
     public static let neutral = GhostPose(joints: [
-        .nose: [0, -0.66], .leftEar: [0.22, -0.8], .rightEar: [-0.22, -0.8],
+        .nose: [0, -0.65], .leftEar: [0.2, -0.72], .rightEar: [-0.2, -0.72],
         .leftShoulder: [0.5, 0], .rightShoulder: [-0.5, 0],
         .leftElbow: [0.6, 0.8], .rightElbow: [-0.6, 0.8],
         .leftWrist: [0.35, 1.3], .rightWrist: [-0.35, 1.3],
@@ -120,7 +120,7 @@ enum GhostLibrary {
         let pivot = SIMD2<Double>(0, -0.3)
         let r = roll * .pi / 180, y = yaw * .pi / 180
         // x, depth (toward the camera) for each head point.
-        let local: [J: (Double, Double)] = [.nose: (0, 0.25), .leftEar: (0.22, 0), .rightEar: (-0.22, 0)]
+        let local: [J: (Double, Double)] = [.nose: (0, 0.22), .leftEar: (0.2, 0), .rightEar: (-0.2, 0)]
         for (j, (x, z)) in local {
             let ny = joints[j]?.y ?? GhostClip.neutral.joints[j]!.y
             let px = x * cos(y) + z * sin(y)
@@ -161,11 +161,11 @@ enum GhostLibrary {
         case .sideBendLeft: pose(roll: 7, tilt: 14)
         case .sideBendRight: pose(roll: -7, tilt: -14)
         case .standUp:
-            pose([.nose: [0, -1.26], .leftEar: [0.22, -1.4], .rightEar: [-0.22, -1.4],
+            pose([.nose: [0, -1.25], .leftEar: [0.2, -1.32], .rightEar: [-0.2, -1.32],
                   .leftShoulder: [0.5, -0.6], .rightShoulder: [-0.5, -0.6],
                   .leftElbow: [0.6, 0.2], .rightElbow: [-0.6, 0.2], .leftWrist: [0.55, 0.8], .rightWrist: [-0.55, 0.8]])
         case .standAndReach:
-            pose([.nose: [0, -1.26], .leftEar: [0.22, -1.4], .rightEar: [-0.22, -1.4],
+            pose([.nose: [0, -1.25], .leftEar: [0.2, -1.32], .rightEar: [-0.2, -1.32],
                   .leftShoulder: [0.5, -0.6], .rightShoulder: [-0.5, -0.6],
                   .leftElbow: [0.55, -1.7], .rightElbow: [-0.55, -1.7], .leftWrist: [0.3, -2.5], .rightWrist: [-0.3, -2.5]])
         }
