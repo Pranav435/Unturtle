@@ -1,0 +1,68 @@
+import Foundation
+import QuartzCore
+import UnturtleCore
+
+/// Runs Core's Autopilot script through AppModel actions (no simulated clicks).
+/// Prints "MARK <name> <seconds>"; exits 0 when every mark arrives in order, 1 on any 60 s wait.
+final class AutopilotRunner {
+    private unowned let model: AppModel
+    private let t0 = CACurrentMediaTime()
+    private var index = 0
+    private var phaseStart = CACurrentMediaTime()
+    private var delayDone = false
+    private var finished = false
+
+    init(model: AppModel) {
+        self.model = model
+        out("AUTOPILOT start demo=\(model.demo) speed=\(model.speed) calSpeed=\(model.calSpeed)")
+    }
+
+    func tick() {
+        guard !finished, index < Autopilot.steps.count else { return }
+        let step = Autopilot.steps[index]
+        let now = CACurrentMediaTime()
+        if !delayDone {
+            guard now - phaseStart >= step.delay else { return }
+            delayDone = true
+            phaseStart = now
+        }
+        if let condition = step.waitFor, !Autopilot.isMet(condition, by: model.autopilotSession) {
+            if now - phaseStart > Autopilot.timeout { fail("timeout waiting for \(condition) before MARK \(step.mark)") }
+            return
+        }
+        if let action = step.action { run(action) }
+        out(String(format: "MARK %@ %.1f", step.mark, now - t0))
+        index += 1
+        delayDone = false
+        phaseStart = now
+        if index == Autopilot.steps.count { finish() }
+    }
+
+    private func run(_ action: Autopilot.Action) {
+        switch action {
+        case .session(.consent): model.turnOnCamera()
+        case .session(let a): model.perform(a)
+        case .openWhy: model.whyExpanded = true
+        case .openToday: model.openToday()
+        }
+    }
+
+    private func finish() {
+        finished = true
+        out(String(format: "INFERENCE_MS_AVG %.2f", model.inferenceMsMean))
+        out("FRAMES_READ \(model.framesRead)")
+        out("AUTOPILOT pass")
+        exit(0)
+    }
+
+    private func fail(_ why: String) {
+        finished = true
+        out("AUTOPILOT FAIL \(why)")
+        exit(1)
+    }
+
+    private func out(_ line: String) {
+        print(line)
+        fflush(stdout)
+    }
+}

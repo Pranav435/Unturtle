@@ -1,0 +1,512 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0E5BE78A57871F74DDD081F2 /* SystemEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11FE01B0B26B74CFFEAA46D /* SystemEvents.swift */; };
+		102B8C546357E1D7FD702DAF /* Fonts in Resources */ = {isa = PBXBuildFile; fileRef = 91450AD5D1E75549E1A10636 /* Fonts */; };
+		13770EEE0EBFBDAFA720B334 /* VideoFileFrameSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12DE61A8A561B532B1561E7A /* VideoFileFrameSource.swift */; };
+		209E1A571DFB4ECF6EC65392 /* CameraPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D04FEF0B99EBE9F530D5B126 /* CameraPreviewView.swift */; };
+		36EFACEBD6074B112D054D55 /* PoseEstimator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 295CD2588D7A1926D7E85919 /* PoseEstimator.swift */; };
+		3C33D0CAE6F84242DA4841E0 /* WindowPlaceholders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8250BC755E0FFCFD561ED309 /* WindowPlaceholders.swift */; };
+		480C41CD2B45588CCD05E344 /* AutopilotRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74BE0E582A5E198A7FB37A0D /* AutopilotRunner.swift */; };
+		5644AAD6BC6A6B538AC7D3F5 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 448E4FDF17A3B9E29D7D6344 /* AppModel.swift */; };
+		5C3F2598EE8DFF0267F3F6AD /* Chime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 275E1D45B357AF463E1AE842 /* Chime.swift */; };
+		62E8BD3DB0A7C10B3A7F0E81 /* FrameSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8FAF09242F25C221FC4B8BC /* FrameSource.swift */; };
+		98DB168A5E5F03E64D09A139 /* UnturtleCore in Frameworks */ = {isa = PBXBuildFile; productRef = 010313BB6C7A444AD4886AB1 /* UnturtleCore */; };
+		A18D13DEFB70A0DB224BA391 /* demo-camera.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 719A599275AB71A04859FFA4 /* demo-camera.mp4 */; };
+		B2A9C5F4624ED6272EEA16AD /* UnturtleApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95409CEDFBA3AD134B049D4C /* UnturtleApp.swift */; };
+		B625ECF4537E7D2DFCC0E9F5 /* CameraFrameSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9538EAAE15940CC9ADCCFD0 /* CameraFrameSource.swift */; };
+		C048C05699AA149C0849A75F /* MenuBarPlaceholders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5481329748221598304B39D2 /* MenuBarPlaceholders.swift */; };
+		CA7E9749E9474321FCCF806F /* PanelPlaceholders.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC104D84ED5EE41EA92F37F /* PanelPlaceholders.swift */; };
+		D548D39330DD9BB787AB6FC5 /* PrivacyMeter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D65B30CB349052B3FC2BE154 /* PrivacyMeter.swift */; };
+		DE347066AA600BC7E6944031 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0D1271DBBDDBE00C14BD40C1 /* Assets.xcassets */; };
+		E241A05D96370A5B84076911 /* LaunchAtLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 411073BD2AB6D1D8E77BEFAC /* LaunchAtLogin.swift */; };
+		E48F2B2CFC992A014326DDFC /* Copy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9D63F448ECAE8D6775CE12C /* Copy.swift */; };
+		F2C7FA3A1831397242FA5A87 /* GlobalHotkey.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC1162E8B2451FFF0F326A45 /* GlobalHotkey.swift */; };
+		F4D0BD77944081A0CF6940DB /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0374731E375E5A0DD8257C8D /* Theme.swift */; };
+		F8D3C807526FFB5FDF98F0F7 /* PanelController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8141C667692AD51B07B25FD /* PanelController.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		0374731E375E5A0DD8257C8D /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		0D1271DBBDDBE00C14BD40C1 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		12DE61A8A561B532B1561E7A /* VideoFileFrameSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoFileFrameSource.swift; sourceTree = "<group>"; };
+		275E1D45B357AF463E1AE842 /* Chime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Chime.swift; sourceTree = "<group>"; };
+		295CD2588D7A1926D7E85919 /* PoseEstimator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoseEstimator.swift; sourceTree = "<group>"; };
+		411073BD2AB6D1D8E77BEFAC /* LaunchAtLogin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchAtLogin.swift; sourceTree = "<group>"; };
+		448E4FDF17A3B9E29D7D6344 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		4F45E791FB926219E5B31244 /* UnturtleCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = UnturtleCore; path = Packages/UnturtleCore; sourceTree = SOURCE_ROOT; };
+		5481329748221598304B39D2 /* MenuBarPlaceholders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarPlaceholders.swift; sourceTree = "<group>"; };
+		719A599275AB71A04859FFA4 /* demo-camera.mp4 */ = {isa = PBXFileReference; path = "demo-camera.mp4"; sourceTree = "<group>"; };
+		74BE0E582A5E198A7FB37A0D /* AutopilotRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutopilotRunner.swift; sourceTree = "<group>"; };
+		8250BC755E0FFCFD561ED309 /* WindowPlaceholders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowPlaceholders.swift; sourceTree = "<group>"; };
+		91450AD5D1E75549E1A10636 /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Fonts; path = Unturtle/Resources/Fonts; sourceTree = SOURCE_ROOT; };
+		95409CEDFBA3AD134B049D4C /* UnturtleApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnturtleApp.swift; sourceTree = "<group>"; };
+		A8FAF09242F25C221FC4B8BC /* FrameSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameSource.swift; sourceTree = "<group>"; };
+		A9538EAAE15940CC9ADCCFD0 /* CameraFrameSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraFrameSource.swift; sourceTree = "<group>"; };
+		C8141C667692AD51B07B25FD /* PanelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelController.swift; sourceTree = "<group>"; };
+		C9D63F448ECAE8D6775CE12C /* Copy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Copy.swift; sourceTree = "<group>"; };
+		D04FEF0B99EBE9F530D5B126 /* CameraPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraPreviewView.swift; sourceTree = "<group>"; };
+		D65B30CB349052B3FC2BE154 /* PrivacyMeter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivacyMeter.swift; sourceTree = "<group>"; };
+		DEC104D84ED5EE41EA92F37F /* PanelPlaceholders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelPlaceholders.swift; sourceTree = "<group>"; };
+		EC40865D6CF6102546B018A8 /* Unturtle.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Unturtle.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F11FE01B0B26B74CFFEAA46D /* SystemEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemEvents.swift; sourceTree = "<group>"; };
+		FC1162E8B2451FFF0F326A45 /* GlobalHotkey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalHotkey.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		73296FC9A8A0C14B559B2AC4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				98DB168A5E5F03E64D09A139 /* UnturtleCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0D7E905101BE67BBD5EE7EF7 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				EC40865D6CF6102546B018A8 /* Unturtle.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		11996D0C1753F046E7B270AF /* Windows */ = {
+			isa = PBXGroup;
+			children = (
+				8250BC755E0FFCFD561ED309 /* WindowPlaceholders.swift */,
+			);
+			path = Windows;
+			sourceTree = "<group>";
+		};
+		24E8222FD5E31516FFC8A3AE /* Unturtle */ = {
+			isa = PBXGroup;
+			children = (
+				8720AE3625DAC3472D948D5D /* App */,
+				B99438128FB27B1B30CA30A7 /* Capture */,
+				C08F3D202ADC371141E6F6B9 /* Resources */,
+				6ADF6D1694C404A4AC2BCA8C /* System */,
+				4E160C661FF6E822CE72B27C /* UI */,
+			);
+			path = Unturtle;
+			sourceTree = "<group>";
+		};
+		4E160C661FF6E822CE72B27C /* UI */ = {
+			isa = PBXGroup;
+			children = (
+				0374731E375E5A0DD8257C8D /* Theme.swift */,
+				6359E293B9C534B68D737BA2 /* MenuBar */,
+				C04578A0EE106758E8EC7EEA /* Panels */,
+				11996D0C1753F046E7B270AF /* Windows */,
+			);
+			path = UI;
+			sourceTree = "<group>";
+		};
+		6359E293B9C534B68D737BA2 /* MenuBar */ = {
+			isa = PBXGroup;
+			children = (
+				5481329748221598304B39D2 /* MenuBarPlaceholders.swift */,
+			);
+			path = MenuBar;
+			sourceTree = "<group>";
+		};
+		6ADF6D1694C404A4AC2BCA8C /* System */ = {
+			isa = PBXGroup;
+			children = (
+				275E1D45B357AF463E1AE842 /* Chime.swift */,
+				FC1162E8B2451FFF0F326A45 /* GlobalHotkey.swift */,
+				411073BD2AB6D1D8E77BEFAC /* LaunchAtLogin.swift */,
+				D65B30CB349052B3FC2BE154 /* PrivacyMeter.swift */,
+				F11FE01B0B26B74CFFEAA46D /* SystemEvents.swift */,
+			);
+			path = System;
+			sourceTree = "<group>";
+		};
+		8720AE3625DAC3472D948D5D /* App */ = {
+			isa = PBXGroup;
+			children = (
+				448E4FDF17A3B9E29D7D6344 /* AppModel.swift */,
+				74BE0E582A5E198A7FB37A0D /* AutopilotRunner.swift */,
+				C9D63F448ECAE8D6775CE12C /* Copy.swift */,
+				C8141C667692AD51B07B25FD /* PanelController.swift */,
+				95409CEDFBA3AD134B049D4C /* UnturtleApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		B99438128FB27B1B30CA30A7 /* Capture */ = {
+			isa = PBXGroup;
+			children = (
+				A9538EAAE15940CC9ADCCFD0 /* CameraFrameSource.swift */,
+				D04FEF0B99EBE9F530D5B126 /* CameraPreviewView.swift */,
+				A8FAF09242F25C221FC4B8BC /* FrameSource.swift */,
+				295CD2588D7A1926D7E85919 /* PoseEstimator.swift */,
+				12DE61A8A561B532B1561E7A /* VideoFileFrameSource.swift */,
+			);
+			path = Capture;
+			sourceTree = "<group>";
+		};
+		C04578A0EE106758E8EC7EEA /* Panels */ = {
+			isa = PBXGroup;
+			children = (
+				DEC104D84ED5EE41EA92F37F /* PanelPlaceholders.swift */,
+			);
+			path = Panels;
+			sourceTree = "<group>";
+		};
+		C08F3D202ADC371141E6F6B9 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				0D1271DBBDDBE00C14BD40C1 /* Assets.xcassets */,
+				719A599275AB71A04859FFA4 /* demo-camera.mp4 */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		C46E7019619CBF03D512329A = {
+			isa = PBXGroup;
+			children = (
+				91450AD5D1E75549E1A10636 /* Fonts */,
+				DDCCE1A1BC1F394B4E13B68D /* Packages */,
+				24E8222FD5E31516FFC8A3AE /* Unturtle */,
+				0D7E905101BE67BBD5EE7EF7 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		DDCCE1A1BC1F394B4E13B68D /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				4F45E791FB926219E5B31244 /* UnturtleCore */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		DDFED66198454984BE6BE978 /* Unturtle */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6311F3B4B703F29FA979AA82 /* Build configuration list for PBXNativeTarget "Unturtle" */;
+			buildPhases = (
+				14D4D0932660EAE6EEC8E2E3 /* Sources */,
+				0213685EA51C23F401B34D96 /* Resources */,
+				73296FC9A8A0C14B559B2AC4 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Unturtle;
+			packageProductDependencies = (
+				010313BB6C7A444AD4886AB1 /* UnturtleCore */,
+			);
+			productName = Unturtle;
+			productReference = EC40865D6CF6102546B018A8 /* Unturtle.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		E1908899B3A1DAF8D15CBCD9 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					DDFED66198454984BE6BE978 = {
+						DevelopmentTeam = UKGCS25ZFJ;
+						ProvisioningStyle = Manual;
+					};
+				};
+			};
+			buildConfigurationList = 9FE8EAED87644CA0457881A8 /* Build configuration list for PBXProject "Unturtle" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = C46E7019619CBF03D512329A;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				AD6ADEFD74A2808394BAA7AF /* XCLocalSwiftPackageReference "Packages/UnturtleCore" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 0D7E905101BE67BBD5EE7EF7 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				DDFED66198454984BE6BE978 /* Unturtle */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0213685EA51C23F401B34D96 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DE347066AA600BC7E6944031 /* Assets.xcassets in Resources */,
+				102B8C546357E1D7FD702DAF /* Fonts in Resources */,
+				A18D13DEFB70A0DB224BA391 /* demo-camera.mp4 in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		14D4D0932660EAE6EEC8E2E3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5644AAD6BC6A6B538AC7D3F5 /* AppModel.swift in Sources */,
+				480C41CD2B45588CCD05E344 /* AutopilotRunner.swift in Sources */,
+				B625ECF4537E7D2DFCC0E9F5 /* CameraFrameSource.swift in Sources */,
+				209E1A571DFB4ECF6EC65392 /* CameraPreviewView.swift in Sources */,
+				5C3F2598EE8DFF0267F3F6AD /* Chime.swift in Sources */,
+				E48F2B2CFC992A014326DDFC /* Copy.swift in Sources */,
+				62E8BD3DB0A7C10B3A7F0E81 /* FrameSource.swift in Sources */,
+				F2C7FA3A1831397242FA5A87 /* GlobalHotkey.swift in Sources */,
+				E241A05D96370A5B84076911 /* LaunchAtLogin.swift in Sources */,
+				C048C05699AA149C0849A75F /* MenuBarPlaceholders.swift in Sources */,
+				F8D3C807526FFB5FDF98F0F7 /* PanelController.swift in Sources */,
+				CA7E9749E9474321FCCF806F /* PanelPlaceholders.swift in Sources */,
+				36EFACEBD6074B112D054D55 /* PoseEstimator.swift in Sources */,
+				D548D39330DD9BB787AB6FC5 /* PrivacyMeter.swift in Sources */,
+				0E5BE78A57871F74DDD081F2 /* SystemEvents.swift in Sources */,
+				F4D0BD77944081A0CF6940DB /* Theme.swift in Sources */,
+				B2A9C5F4624ED6272EEA16AD /* UnturtleApp.swift in Sources */,
+				13770EEE0EBFBDAFA720B334 /* VideoFileFrameSource.swift in Sources */,
+				3C33D0CAE6F84242DA4841E0 /* WindowPlaceholders.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		167FD7BDF09DDDD4A58909D4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Unturtle/Resources/Unturtle.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = UKGCS25ZFJ;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Unturtle/Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.unturtled.Unturtle;
+				PRODUCT_NAME = Unturtle;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SDKROOT = macosx;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		234CC198A731B620820FEA7F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		72A142DCE590FD7F90097B6F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		7C85AD4ABE4BF75142E56AD2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Unturtle/Resources/Unturtle.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = UKGCS25ZFJ;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Unturtle/Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.unturtled.Unturtle;
+				PRODUCT_NAME = Unturtle;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SDKROOT = macosx;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		6311F3B4B703F29FA979AA82 /* Build configuration list for PBXNativeTarget "Unturtle" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7C85AD4ABE4BF75142E56AD2 /* Debug */,
+				167FD7BDF09DDDD4A58909D4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		9FE8EAED87644CA0457881A8 /* Build configuration list for PBXProject "Unturtle" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				234CC198A731B620820FEA7F /* Debug */,
+				72A142DCE590FD7F90097B6F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		AD6ADEFD74A2808394BAA7AF /* XCLocalSwiftPackageReference "Packages/UnturtleCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/UnturtleCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		010313BB6C7A444AD4886AB1 /* UnturtleCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = UnturtleCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = E1908899B3A1DAF8D15CBCD9 /* Project object */;
+}

@@ -1,3 +1,5 @@
+import Foundation
+
 // The deep module: main.js's state machine (calibration, monitoring, break flow,
 // meeting mode, pause, counts, event summaries) behind two calls, tick() and
 // perform(). The App pumps Features and time in and renders the effects out.
@@ -90,8 +92,9 @@ public struct Session: Sendable {
         self.config = config
         self.calibrator = BaselineCalibrator(seconds: 20, gates: config.gates)
         self.policy = InterventionPolicy(sound: config.sound, fixes: config.fixes, clock: config.clock)
-        fatalError("Track A")
     }
+
+    private var modeBeforePause: SessionMode = .monitoring
 
     /// The Chime setting, changeable at runtime.
     public var sound: Bool {
@@ -101,9 +104,170 @@ public struct Session: Sendable {
 
     /// One 30 Hz tick. `features` is the latest Features (nil if none or older than 1 s).
     /// `dtReal` is capped at 0.1 s. Sim time advances only while calibrating, monitoring or in a break.
-    public mutating func tick(features: Features?, dtReal: Double) -> [SessionEffect] { fatalError("Track A") }
+    public mutating func tick(features: Features?, dtReal: Double) -> [SessionEffect] {
+        guard mode == .calibrating || mode == .monitoring || mode == .breaking else { return [] }
+        let dtReal = min(0.1, dtReal)
+        let dtSim = dtReal * (mode == .calibrating ? config.calSpeed : config.speed)
+        sim += dtSim
+        var fx: [SessionEffect] = []
+        switch mode {
+        case .calibrating:
+            let done = calibrator.add(features, dtSim: dtSim)
+            guard done else { return fx }
+            if let b = calibrator.baseline() {
+                detector = DriftDetector(baseline: b, gates: config.gates)
+                mode = .monitoring
+                policy.note(sim, "Baseline set from \(b.n) steady samples. Yours, not \"ideal\".", hi: true)
+                fx.append(.persist(baseline: b, trigger: 0.12))
+            } else {
+                fx.append(.toast("Couldn't see you clearly. Try more light or move the Mac back."))
+                fx += beginCalibration()
+            }
+        case .monitoring:
+            guard detector != nil else { return fx }
+            detector!.update(features, dtSim: dtSim, dtReal: dtReal)
+            let level = policy.tick(now: sim, detector: detector!, held: held, dtSim: dtSim)
+            fx += render(level)
+        case .breaking:
+            guard detector != nil, breakTracker != nil else { return fx }
+            detector!.update(features, dtSim: dtSim, dtReal: dtReal)
+            for sig in breakTracker!.tick(detector: detector!, dtSim: dtSim) {
+                switch sig {
+                case .stood: policy.note(sim, "Movement signal: shoulders rose above seated height.")
+                case .away: policy.note(sim, "Movement signal: no seated pose in frame.")
+                case .back: policy.note(sim, "Seated pose is back. Asking you, not assuming.", hi: true)
+                }
+                fx.append(.signal(sig))
+            }
+        default: break
+        }
+        return fx
+    }
 
-    public mutating func perform(_ action: SessionAction) -> [SessionEffect] { fatalError("Track A") }
+    private mutating func beginCalibration() -> [SessionEffect] {
+        mode = .calibrating
+        calibrator.reset()
+        policy.level = 0
+        shownLevel = 0
+        breakTracker = nil
+        return [.hidePrompts]
+    }
+
+    private func event(_ level: Int, _ action: EventSummary.Action) -> SessionEffect {
+        .event(EventSummary(bucket: config.clock.bucket(sim), level: level, action: action))
+    }
+
+    private mutating func render(_ level: Int) -> [SessionEffect] {
+        if level == shownLevel { return [] }
+        shownLevel = level
+        switch level {
+        case 0: return [.hidePrompts]
+        case 1:
+            stats.prompts += 1
+            return [.hidePrompts, .showPrompt(level: 1), event(1, .shown)]
+        case 2:
+            stats.prompts += 1
+            return [.showPrompt(level: 2), .chime, event(2, .shown)]
+        case 3:
+            stats.prompts += 1
+            return [.hidePrompts, .showPrompt(level: 3), event(3, .shown)]
+        default: return []
+        }
+    }
+
+    private func persistEffect() -> [SessionEffect] {
+        guard let d = detector else { return [] }
+        return [.persist(baseline: d.base, trigger: d.trigger)]
+    }
+
+    public mutating func perform(_ action: SessionAction) -> [SessionEffect] {
+        var fx: [SessionEffect] = []
+        switch action {
+        case .consent:
+            guard mode == .consent || mode == .off else { return [] }
+            if let b = config.savedBaseline {
+                detector = DriftDetector(baseline: b, gates: config.gates, trigger: config.savedTrigger ?? 0.12)
+                mode = .monitoring
+                policy.note(sim, "Baseline loaded from this Mac. Recalibrate any time.")
+            } else {
+                fx += beginCalibration()
+            }
+        case .declineConsent:
+            mode = .off
+        case .recalibrate:
+            guard mode == .calibrating || mode == .monitoring || mode == .breaking || mode == .paused else { return [] }
+            fx += beginCalibration()
+        case .dismissNudge:
+            policy.respond(.dismissNudge, now: sim)
+            stats.dismissed += 1
+            fx.append(event(shownLevel, .dismissed))
+            fx += render(0)
+        case .falseAlert:
+            detector?.markFalseAlert()
+            policy.respond(.falseAlert, now: sim)
+            stats.wrong += 1
+            fx.append(event(shownLevel, .markedWrong))
+            fx += render(0)
+            fx += persistEffect()
+        case .later:
+            policy.respond(.later, now: sim)
+            stats.snoozed += 1
+            fx.append(event(3, .snoozed))
+            fx += render(0)
+        case .dismissBreak:
+            policy.respond(.dismissBreak, now: sim)
+            stats.dismissed += 1
+            fx.append(event(3, .dismissed))
+            fx += render(0)
+        case .startBreak:
+            guard detector != nil else { return [] }
+            policy.respond(.startBreak, now: sim)
+            fx.append(event(3, .accepted))
+            fx.append(.hidePrompts)
+            shownLevel = 4
+            mode = .breaking
+            detector!.stood = false
+            breakTracker = BreakTracker()
+        case .endBreak(let took):
+            guard mode == .breaking, let d = detector else { return [] }
+            fx.append(.hidePrompts)
+            policy.respond(took ? .breakDone : .breakSkipped, now: sim)
+            if took {
+                stats.breaks += 1
+                fx.append(event(4, .confirmedByYou))
+                fx.append(.toast("Nice. Back to it."))
+            } else {
+                fx.append(event(4, .skipped))
+            }
+            // Deliberate deviation from the JS: keep the Alert line the user raised.
+            detector = DriftDetector(baseline: d.base, gates: config.gates, trigger: d.trigger)
+            mode = .monitoring
+            breakTracker = nil
+            shownLevel = 0
+        case .toggleMeeting:
+            held.toggle()
+            if held {
+                fx.append(.hidePrompts)
+                policy.level = 0
+                shownLevel = 0
+                policy.note(sim, "Meeting mode on \u{2192} every prompt held.", hi: true)
+            } else {
+                policy.note(sim, "Meeting mode off.")
+            }
+        case .togglePause:
+            if mode == .paused {
+                mode = modeBeforePause
+            } else if mode == .calibrating || mode == .monitoring || mode == .breaking {
+                modeBeforePause = mode
+                mode = .paused
+            }
+        case .resetDetector:
+            if let d = detector {
+                detector = DriftDetector(baseline: d.base, gates: config.gates, trigger: d.trigger)
+            }
+        }
+        return fx
+    }
 
     /// The label for a sim time (log lines, "Why" text).
     public func label(_ sim: Double) -> String { config.clock.label(sim) }

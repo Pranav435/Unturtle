@@ -1,3 +1,5 @@
+import Foundation
+
 // detector.js:22-59.
 
 public enum DetectorState: String, Sendable, Equatable, Codable {
@@ -30,8 +32,30 @@ public struct DriftDetector: Sendable {
         self.trigger = trigger
     }
 
-    public mutating func update(_ f: Features?, dtSim: Double, dtReal: Double) { fatalError("Track A") }
+    public mutating func update(_ f: Features?, dtSim: Double, dtReal: Double) {
+        let ok = f != nil && f!.plausible && f!.vis > gates.steady
+        conf = f?.vis ?? 0
+        if let f, f.vis > gates.stood, f.shY < base.shY - 0.08 { stood = true }
+        guard ok, let f else {
+            lost += dtSim
+            state = lost > awayAfter ? .away : .unsure
+            return
+        }
+        lost = 0
+        let raw = 1 - (f.neck / base.neck + f.nose / base.nose) / 2
+        let a = 1 - exp(-dtReal / 0.45)
+        d += (raw - d) * a
+        if d > trigger { acc += dtSim; recAcc = 0 } else { acc = max(0, acc - dtSim * 0.5) }
+        if !drifting && acc >= persist { drifting = true }
+        if drifting {
+            if d < recovery {
+                recAcc += dtSim
+                if recAcc >= clear { drifting = false; acc = 0 }
+            } else { recAcc = 0 }
+        }
+        state = drifting ? .drift : .ok
+    }
 
     /// trigger = min(trigger + 0.02, 0.30); acc = 0; drifting = false.
-    public mutating func markFalseAlert() { fatalError("Track A") }
+    public mutating func markFalseAlert() { trigger = min(trigger + 0.02, 0.3); acc = 0; drifting = false }
 }

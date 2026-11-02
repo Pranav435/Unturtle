@@ -23,6 +23,13 @@ public struct DemoDirector: Sendable {
 
     public init() {}
 
+    private enum Phase { case calibrating, monitoring, breaking }
+    private var phase: Phase?
+    private var hadBreak = false
+    private var awayTimer = 0.0
+    private var restarted = false
+    private var leanLabelSent = false
+
     /// Call every tick. Returns a cue only when the clip should change.
     /// - Calibrating: seek 0.3, no loop, "stock clip (Pexels 7279471) used as the camera feed".
     /// - Monitoring before the first break: loop [11.2, 18.2] (no seek; it plays into it);
@@ -31,6 +38,53 @@ public struct DemoDirector: Sendable {
     /// - Break with detector away for 2.6 s real: seek 0.3, loop [0.3, 9.0], "stock clip restarted · back at the desk".
     /// - Monitoring after a break: keep the [0.3, 9.0] loop (no cue).
     public mutating func update(mode: SessionMode, detectorState: DetectorState?, clipTime: Double, dtReal: Double) -> DemoCue? {
-        fatalError("Track A")
+        let now: Phase
+        switch mode {
+        case .calibrating: now = .calibrating
+        case .monitoring: now = .monitoring
+        case .breaking: now = .breaking
+        default: return nil
+        }
+        let entered = phase != now
+        phase = now
+        switch now {
+        case .calibrating:
+            guard entered else { return nil }
+            leanLabelSent = false
+            return DemoCue(seek: Self.calibrationStart, loop: nil, label: "stock clip (Pexels 7279471) used as the camera feed")
+        case .breaking:
+            if entered {
+                hadBreak = true
+                awayTimer = 0
+                restarted = false
+                return DemoCue(seek: Self.standAt, loop: nil, label: "stock clip \u{00B7} she stands up and leaves")
+            }
+            if !restarted && detectorState == .away {
+                awayTimer += dtReal
+                if awayTimer >= Self.awayHold {
+                    restarted = true
+                    return seatedCue()
+                }
+            }
+            return nil
+        case .monitoring:
+            if hadBreak {
+                // Post-break: keep the seated loop. If the break ended before the clip was restarted, restart it now.
+                if entered && !restarted { restarted = true; return seatedCue() }
+                return nil
+            }
+            let lean = clipTime > Self.leanLoop.lowerBound
+            if entered || (lean && !leanLabelSent) {
+                if lean { leanLabelSent = true }
+                return DemoCue(seek: nil, loop: Self.leanLoop,
+                               label: lean ? "stock clip \u{00B7} leaning-in section looped to stand in for minutes"
+                                           : "stock clip (Pexels 7279471) used as the camera feed")
+            }
+            return nil
+        }
+    }
+
+    private func seatedCue() -> DemoCue {
+        DemoCue(seek: Self.calibrationStart, loop: Self.seatedLoop, label: "stock clip restarted \u{00B7} back at the desk")
     }
 }

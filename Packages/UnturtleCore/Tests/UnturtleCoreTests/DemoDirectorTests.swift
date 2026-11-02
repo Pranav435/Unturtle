@@ -1,0 +1,53 @@
+import Testing
+@testable import UnturtleCore
+
+@Suite struct DemoDirectorTests {
+    @Test func calibratingSeeksTo0_3OnceWithoutLoop() {
+        var d = DemoDirector()
+        let c = d.update(mode: .calibrating, detectorState: nil, clipTime: 0, dtReal: 0.03)
+        #expect(c == DemoCue(seek: 0.3, loop: nil, label: "stock clip (Pexels 7279471) used as the camera feed"))
+        #expect(d.update(mode: .calibrating, detectorState: nil, clipTime: 1, dtReal: 0.03) == nil)
+    }
+
+    @Test func monitoringBeforeBreakLoopsLeanSectionAndRelabelsPast11_2() {
+        var d = DemoDirector()
+        _ = d.update(mode: .calibrating, detectorState: nil, clipTime: 0, dtReal: 0.03)
+        let c1 = d.update(mode: .monitoring, detectorState: .ok, clipTime: 8, dtReal: 0.03)
+        #expect(c1?.seek == nil)
+        #expect(c1?.loop == 11.2...18.2)
+        #expect(d.update(mode: .monitoring, detectorState: .ok, clipTime: 9, dtReal: 0.03) == nil)
+        let c2 = d.update(mode: .monitoring, detectorState: .ok, clipTime: 11.3, dtReal: 0.03)
+        #expect(c2 == DemoCue(seek: nil, loop: 11.2...18.2, label: "stock clip \u{00B7} leaning-in section looped to stand in for minutes"))
+        #expect(d.update(mode: .monitoring, detectorState: .drift, clipTime: 12, dtReal: 0.03) == nil)
+    }
+
+    @Test func breakSeeksToStandingThenRestartsAtDeskAfter2_6SecondsAway() {
+        var d = DemoDirector()
+        _ = d.update(mode: .monitoring, detectorState: .drift, clipTime: 12, dtReal: 0.03)
+        let b = d.update(mode: .breaking, detectorState: .ok, clipTime: 12, dtReal: 0.03)
+        #expect(b == DemoCue(seek: 18.2, loop: nil, label: "stock clip \u{00B7} she stands up and leaves"))
+        #expect(d.update(mode: .breaking, detectorState: .unsure, clipTime: 19, dtReal: 5) == nil)   // not away yet: no time counted
+        var cue: DemoCue?
+        var t = 0.0
+        while cue == nil && t < 5 {
+            cue = d.update(mode: .breaking, detectorState: .away, clipTime: 20, dtReal: 0.1)
+            t += 0.1
+        }
+        #expect(cue == DemoCue(seek: 0.3, loop: 0.3...9.0, label: "stock clip restarted \u{00B7} back at the desk"))
+        #expect(t >= 2.55 && t <= 2.75)
+        #expect(d.update(mode: .breaking, detectorState: .away, clipTime: 1, dtReal: 1) == nil)
+        // After the break the seated loop simply continues.
+        #expect(d.update(mode: .monitoring, detectorState: .ok, clipTime: 5, dtReal: 0.03) == nil)
+        #expect(d.update(mode: .monitoring, detectorState: .ok, clipTime: 12, dtReal: 0.03) == nil)
+    }
+
+    @Test func otherModesGiveNoCueAndBreakEndedEarlyStillRestartsTheDesk() {
+        var d = DemoDirector()
+        #expect(d.update(mode: .paused, detectorState: nil, clipTime: 0, dtReal: 0.03) == nil)
+        #expect(d.update(mode: .consent, detectorState: nil, clipTime: 0, dtReal: 0.03) == nil)
+        _ = d.update(mode: .breaking, detectorState: .ok, clipTime: 12, dtReal: 0.03)
+        let c = d.update(mode: .monitoring, detectorState: .ok, clipTime: 19, dtReal: 0.03)
+        #expect(c?.loop == 0.3...9.0)
+        #expect(c?.seek == 0.3)
+    }
+}
