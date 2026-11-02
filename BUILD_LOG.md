@@ -245,8 +245,9 @@ Started Mon 2 Nov 2026. Grill as MCQs (21 answered decisions, the rest defaulted
 | A2 session | Sonnet | SittingClock, DayLog, WorkHours, SetupHint, budget and call holds, Session wiring, today-only history (TDD) | Done: 161 green, 8 break-flow tests disabled until A1 merged. Opus enabled them; one had a batch-timing assumption, fixed. Replay pass. |
 | B break room | Sonnet | Break room, mirror with segmentation, Ghost overlay, BreakMusic, InvitePanel | Done: builds. Opus integrated; the first screenshots showed a crude wireframe Ghost and an empty room in Demo mode (the clip played her leaving), so a polish agent followed and the demo director was changed. |
 | C shell | Sonnet | Native look, Today dashboard, Settings tabs, menu bar, CallMonitor, camera picker | Done: builds, demo autopilot passed. Looked at the dashboard only (dark). |
-| polish: Ghost + HUD | Sonnet | Filled Ghost figure, user skeleton, HUD layout, hold-complete moment, keyboard focus | running |
-| review: Phase 3 diff | Sonnet | code-review medium + spec + privacy + concurrency over `8f1d463..10a15fa` | running |
+| polish: Ghost + HUD | Sonnet | Filled Ghost figure, user skeleton, HUD layout, hold-complete moment, keyboard focus | Done: builds, Ghost/Move tests green. Not seen running: the user asked that the app not be launched, so the visual check is still to do. |
+| review: Phase 3 diff | Sonnet | code-review medium + spec + privacy + concurrency over `8f1d463..10a15fa` | Done: privacy invariants hold; 15 bugs (1 high: setup hint never visible) and 5 spec gaps. All fixed. |
+| fix: app-side findings | Sonnet | 14 app-side items (setup hint, demo history, per-process call detection, announcements, work hours at launch, camera unplug, mirror pool, music RT safety, menu bar, popover, Re-baseline) | Done: builds, nothing launched. |
 
 ## Phase 3 integration (Opus)
 
@@ -266,3 +267,13 @@ Started Mon 2 Nov 2026. Grill as MCQs (21 answered decisions, the rest defaulted
   - `swift test`: 201 tests passed.
   - `unturtle-replay`: pass. Clip: leaning in caught after 10.5 s, 0 false prompts while seated.
   - Autopilot `-demo 1 -speed 30 -calSpeed 4 -autopilot 1`: `AUTOPILOT pass`, exit 0, `INFERENCE_MS_AVG 14.89`.
+
+## Phase 3 review fixes
+
+- **Core (Opus, TDD).** 9 new tests in `SessionPauseAndDayTests`. Five older tests changed because the behaviour changed on purpose: a new day keeps the sit; Later replaces the budget; the first `watch(0)` comes from the first tick.
+- **App.** A Sonnet agent fixed the app-side items. Opus then wired `.clearToday` and `idle(seconds:away:)`, and booked the whole sleep gap as away on wake.
+- **Gates at commit `72eb8ea`:**
+  - `swift test`: 211 tests passed.
+  - `unturtle-replay`: pass. Clip: leaning in caught after 10.5 s, 0 false prompts while seated.
+  - App compiles (`./scripts/build.sh` into `$TMPDIR`).
+- **Not run.** The autopilot gate and the Break room screenshots, because both launch the app and the user asked to launch it themselves first.

@@ -126,3 +126,20 @@ Settled in the Phase 3 grill (Mon 2 Nov 2026), asked as multiple-choice question
 | History | Today only: the day strip's segments and today's events, in `HistoryStore` (still the only file writer). Cleared at the first launch of a new day. |
 | Guardrail | "The preview slot fills only while the main window is visible" becomes "The camera image appears only in the break room, during a break you started". `CLAUDE.md` and the Consent copy say so. |
 | Demo mode | Keeps the labelled stock clip and the fast clock; the autopilot drives the new invite → break room → summary path. Internals are no longer shown to judges (decision 45). |
+
+## Phase 3 sub-decisions from the review (defaulted)
+
+| Topic | Decision |
+|---|---|
+| Pause | Pausing (from the menu, a timed pause or Work hours) hides any Nudge or invite. A pause during a Break ends it, counted as skipped. |
+| Later | "Later (20 min)" means 20 minutes: the snooze replaces the 30-minute invite budget. |
+| Lock and sleep | Time with the Mac locked, asleep or switched to another user counts as away. Two minutes of it end the current sit, and the Day strip shows it as away. A pause doesn't (you may still be sitting). |
+| Midnight | A new day restarts today's totals; a sit in progress carries on. |
+| Delete my history | Deletes the file and clears today in the Session (counts, events, Day strip); the sit in progress carries on. |
+| Stale history | At launch, a history file from another day, or in an older format, is deleted, even with history off. With history off, nothing is restored. |
+| Calls | On macOS 14.2+ a call is any other process running audio input (per-process CoreAudio), so playback through a headset no longer counts; device-level detection below 14.2. |
+| Setup hint | The Calibration window stays on its Done step with the hint and an OK button; the hint is also announced. |
+| Work hours at launch | Outside Work hours the camera never starts; monitoring begins when the hours do. |
+| Camera | An unplugged camera falls back to the system default. A camera change during calibration restarts it; during a Break, it re-baselines after. Settings → Camera has Re-baseline. |
+| Break room keys | Space, Return and Esc reach the room before any control; M mutes. Room buttons take no keyboard focus but stay labelled for VoiceOver. |
+| Announcements | One announcement per batch of Break events, in order (e.g. "Hold complete. Move 2 of 5. …"). |
