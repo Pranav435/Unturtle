@@ -30,6 +30,13 @@ struct CalibrationWindow: View {
                 .background(Theme.tile, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.separator))
                 .accessibilityElement(children: .combine)
+
+                HStack {
+                    Spacer()
+                    Button(Copy.setupHintOK) { model.dismissSetupHint() }
+                        .keyboardShortcut(.defaultAction)
+                        .buttonStyle(PrimaryButtonStyle())
+                }
             }
         }
         .padding(Theme.xl + 4)

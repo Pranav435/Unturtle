@@ -86,6 +86,10 @@ final class AppModel {
     private(set) var musicMuted = false
     /// The current sit, today's sitting and the longest sit, in seconds.
     private(set) var currentSit: TimeInterval = 0
+    /// The current sit in whole minutes; changes once a minute, so the menu bar label doesn't redraw every tick.
+    private(set) var currentSitMinutes = 0
+    /// Launched outside Work hours with the camera consented: nothing runs until the hours begin.
+    private(set) var waitingForHours = false
     private(set) var todaySitting: TimeInterval = 0
     private(set) var longestSit: TimeInterval = 0
     /// Today's Day strip.
@@ -176,7 +180,8 @@ final class AppModel {
             pauseReason == .offHours ? "Off hours · camera off"
                 : pausedUntil.map { "Paused until \($0.formatted(date: .omitted, time: .shortened)) · camera off" }
                 ?? "Paused · camera off"
-        case .consent, .off: "Camera off"
+        case .consent: waitingForHours ? "Off hours · camera off" : "Camera off"
+        case .off: "Camera off"
         }
     }
 
@@ -207,11 +212,12 @@ final class AppModel {
     var menuBarText: String {
         switch mode {
         case .paused: return pauseReason == .offHours ? "off hours" : "paused"
-        case .consent, .off: return ""
+        case .consent: return waitingForHours ? "off hours" : ""
+        case .off: return ""
         default: break
         }
         if onCall && holdDuringCalls { return "on a call" }
-        return "\(Int(currentSit / 60))m"
+        return "\(currentSitMinutes)m"
     }
 
     /// The menu bar item's VoiceOver label: "Unturtle, <status>, <state chip>".
@@ -252,6 +258,8 @@ final class AppModel {
     @ObservationIgnored private var cameraWatcher: CameraWatcher?
     /// Real time of the last Work hours check (every 5 s).
     @ObservationIgnored private var lastHoursCheck = -Double.infinity
+    /// The camera changed during a Break: re-baseline once the Break ends.
+    @ObservationIgnored private var pendingRebaseline = false
     @ObservationIgnored var autopilotRunner: AutopilotRunner?
 
     enum Keys {
@@ -308,9 +316,14 @@ final class AppModel {
         if !demo { config.savedHolds = d.array(forKey: Keys.holds) as? [Double] ?? [] }
         let today = config.clock.dayKey(0)
         dayKey = today
-        // Demo mode never reads or writes your real day (its day key is "demo").
-        history = HistoryStore(fileURL: HistoryStore.defaultURL(), enabled: !demo && d.bool(forKey: Keys.keepHistory), today: today)
-        if !demo { config.today = history.record }
+        // Demo mode never reads or writes your real day (its day key is "demo"): a throwaway URL, writes off.
+        let keeping = d.bool(forKey: Keys.keepHistory)
+        let historyURL = demo
+            ? FileManager.default.temporaryDirectory.appendingPathComponent("unturtle-demo-history.json")
+            : HistoryStore.defaultURL()
+        history = HistoryStore(fileURL: historyURL, enabled: !demo && keeping, today: today)
+        // With Keep history off, a day left in the file isn't restored.
+        if !demo && keeping { config.today = history.record }
         session = Session(config: config)
 
         if demo, let url = Bundle.main.url(forResource: "demo-camera", withExtension: "mp4") {
@@ -352,7 +365,12 @@ final class AppModel {
         if autopilot { autopilotRunner = AutopilotRunner(model: self) }
         if !demo, UserDefaults.standard.bool(forKey: Keys.consented),
            AVCaptureDevice.authorizationStatus(for: .video) == .authorized {
-            beginMonitoring()
+            if workHours.enabled, !workHours.isWorking(Date()) {
+                // Session can't pause from .consent: stay there, camera never started, until the hours begin.
+                waitingForHours = true
+            } else {
+                beginMonitoring()
+            }
         } else {
             openWindow?("consent")
         }
@@ -381,6 +399,7 @@ final class AppModel {
 
     /// Consent window "Not now": the app stays usable with the camera off.
     func notNow() {
+        waitingForHours = false
         perform(.declineConsent)
         dismissWindow?("consent")
     }
@@ -476,14 +495,25 @@ final class AppModel {
         if mode == .paused, let until = pausedUntil, Date() >= until { resume(); return }
         guard !demo, workHours.enabled else {
             if pauseReason == .offHours { resume() }
+            if waitingForHours { startAfterOffHours() }
             return
         }
         let working = workHours.isWorking(Date())
+        if waitingForHours {
+            if working { startAfterOffHours() }
+            return
+        }
         if !working && pauseReason == nil && (mode == .monitoring || mode == .calibrating) {
             pause(until: nil, reason: .offHours)
         } else if working && pauseReason == .offHours {
             resume()
         }
+    }
+
+    /// Work hours began (or were switched off) after a launch outside them: start the camera now.
+    private func startAfterOffHours() {
+        waitingForHours = false
+        if AVCaptureDevice.authorizationStatus(for: .video) == .authorized { beginMonitoring() } else { openWindow?("consent") }
     }
 
     /// Prompts hold while some app uses the microphone, if the setting allows (DECISIONS 50).
@@ -509,7 +539,7 @@ final class AppModel {
     func setLaunchAtLogin(_ on: Bool) { launchAtLogin = LaunchAtLogin.set(on) }
 
     func deleteHistory() {
-        history.deleteAll()
+        history.deleteAll()   // in Demo mode `history` is the throwaway store
         events = history.events
         panels.toast(Copy.historyDeleted)
         announce(Copy.historyDeleted, priority: .medium)
@@ -552,7 +582,18 @@ final class AppModel {
         selectedCameraID = id
         UserDefaults.standard.set(id, forKey: Keys.cameraID)
         (pipeline.source as? CameraFrameSource)?.select(deviceID: id)
-        if mode == .monitoring { perform(.rebaseline) }
+        switch mode {
+        case .monitoring: startCameraRebaseline()
+        case .calibrating: perform(.recalibrate)
+        case .breaking: pendingRebaseline = true
+        default: break
+        }
+    }
+
+    private func startCameraRebaseline() {
+        pendingRebaseline = false
+        perform(.rebaseline)
+        announce(Copy.newCamera, priority: .medium)
     }
 
     /// The global hotkey: the current prompt's primary action, or open the main window.
@@ -569,6 +610,7 @@ final class AppModel {
     // MARK: Session plumbing
 
     private func beginMonitoring() {
+        waitingForHours = false
         if !demo { UserDefaults.standard.set(true, forKey: Keys.consented) }
         perform(.consent)
         dismissWindow?("consent")
@@ -623,6 +665,12 @@ final class AppModel {
     }
 
     private func apply(_ effects: [SessionEffect], syncing: Bool = true) {
+        // Break announcements from one batch go out as one string, so VoiceOver doesn't drop the first.
+        var breakLines: [String] = []
+        var breakPriority = NSAccessibilityPriorityLevel.low
+        defer {
+            if !breakLines.isEmpty { announce(breakLines.joined(separator: " "), priority: breakPriority) }
+        }
         for effect in effects {
             switch effect {
             case .showPrompt(let level, let posture):
@@ -640,7 +688,10 @@ final class AppModel {
                 announce("\(Copy.inviteTitle(reason)) \(Copy.inviteSub(reason, fallback: session.policy.posture))", priority: .high)
             case .breakEvent(let e):
                 onBreakEvent?(e)
-                announceBreak(e)
+                if let (text, priority) = breakAnnouncement(e) {
+                    breakLines.append(text)
+                    if priority.rawValue > breakPriority.rawValue { breakPriority = priority }
+                }
             case .persistDay(let record):
                 history.save(record)
                 events = record.events
@@ -663,6 +714,7 @@ final class AppModel {
                 speak(Copy.calibrationSpeech(step, rebaseline: session.calibrator.kind == .rebaseline))
                 if step == .done, session.calibrator.kind == .full, let b = session.detector?.base {
                     setupHint = SetupHint.from(b)
+                    if let hint = setupHint, !autopilot { announceSetupHint(Copy.setupHint(hint)) }
                 } else if step == .comfortable {
                     setupHint = nil
                 }
@@ -731,6 +783,7 @@ final class AppModel {
         set(\.guided, session.guided)
         set(\.inviteReason, session.inviteReason)
         set(\.currentSit, session.sitting.current)
+        set(\.currentSitMinutes, Int(session.sitting.current / 60))
         set(\.todaySitting, session.sitting.today)
         set(\.longestSit, session.sitting.longest)
         set(\.daySegments, session.day.segments)
@@ -751,7 +804,18 @@ final class AppModel {
     }
 
     private func modeChanged(from old: SessionMode) {
-        if mode == .calibrating { openWindow?("calibration") } else if old == .calibrating { dismissWindow?("calibration") }
+        if mode == .calibrating {
+            openWindow?("calibration")
+        } else if old == .calibrating {
+            // A full calibration with a setup tip keeps its window on the Done step until OK.
+            if setupHint == nil || autopilot { dismissWindow?("calibration") }
+        }
+        if mode == .monitoring, pendingRebaseline {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.pendingRebaseline, self.mode == .monitoring else { return }
+                self.startCameraRebaseline()
+            }
+        }
         if mode == .breaking { musicMuted = false; panels.showBreak() } else if old == .breaking { panels.hideBreak() }
         if mode == .paused || mode == .off { sparkline.removeAll() }
         syncCapture()
@@ -787,6 +851,18 @@ final class AppModel {
 
     /// Calibration steps are spoken: by VoiceOver when it's running, else by the system voice
     /// (on-device; skipped in Autopilot runs).
+    /// The Done step's setup tip: VoiceOver announcement, plus the system voice when VoiceOver is off.
+    private func announceSetupHint(_ text: String) {
+        announce(text, priority: .medium)
+        if !NSWorkspace.shared.isVoiceOverEnabled { speech.speak(AVSpeechUtterance(string: text)) }
+    }
+
+    /// Calibration Done step "OK": drops the tip and closes the window that was kept open for it.
+    func dismissSetupHint() {
+        setupHint = nil
+        dismissWindow?("calibration")
+    }
+
     private func speak(_ text: String) {
         if NSWorkspace.shared.isVoiceOverEnabled {
             announce(text, priority: .high)
@@ -798,16 +874,16 @@ final class AppModel {
 
     /// The Break room speaks through VoiceOver only: each move as it's shown, each completed
     /// hold, a move the camera couldn't confirm, "Keep going?" and the summary.
-    private func announceBreak(_ e: BreakEvent) {
-        guard let g = session.guided else { return }
+    private func breakAnnouncement(_ e: BreakEvent) -> (String, NSAccessibilityPriorityLevel)? {
+        guard let g = session.guided else { return nil }
         let total = g.routine.moves.count
         switch e {
-        case .watch(let i): announce(Copy.announceMove(g.routine.moves[i], i + 1, total), priority: .high)
-        case .held: announce(Copy.announceHeld, priority: .medium)
-        case .movedOn: announce(Copy.announceMovedOn, priority: .medium)
-        case .keepGoingAsked: announce("\(Copy.keepGoingTitle) \(Copy.keepGoingSub(total - 1))", priority: .high)
-        case .summary: announce(Copy.announceSummary(g.matchedCount, total, onFeet: g.onFeet), priority: .high)
-        default: break
+        case .watch(let i): return (Copy.announceMove(g.routine.moves[i], i + 1, total), .high)
+        case .held: return (Copy.announceHeld, .medium)
+        case .movedOn: return (Copy.announceMovedOn, .medium)
+        case .keepGoingAsked: return ("\(Copy.keepGoingTitle) \(Copy.keepGoingSub(total - 1))", .high)
+        case .summary: return (Copy.announceSummary(g.matchedCount, total, onFeet: g.onFeet), .high)
+        default: return nil
         }
     }
 

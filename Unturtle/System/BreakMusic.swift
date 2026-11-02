@@ -139,7 +139,8 @@ nonisolated final class Synth: @unchecked Sendable {
         if counters[2] != seenReset {
             seenReset = counters[2]
             n = 0; lastBar = -1; gain = 0
-            padFreq = [Double](repeating: 0, count: 18)
+            for k in 0..<padFreq.count { padFreq[k] = 0 }   // in place: no allocation on the audio thread
+            tickAt = -1_000_000; chimeAt = -1_000_000
             lp1 = 0; lp2 = 0
         }
         if counters[0] != seenTick { seenTick = counters[0]; tickAt = n }
@@ -232,8 +233,8 @@ nonisolated final class Synth: @unchecked Sendable {
                     if s < 0 { continue }
                     let t = Double(n - s * sixteenth) / sr
                     let ch = chords[(s / 16) % 4]
-                    let order = [0, 1, 2, 1]
-                    let note = ch[order[s % 4]] + 12
+                    let m = s & 3
+                    let note = ch[m == 3 ? 1 : m] + 12   // arpeggio order 0, 1, 2, 1
                     let f = midi(note)
                     let env = exp(-t / 0.07) * min(1, t / 0.002)
                     mix += sparkle * 0.16 * env * sin(2 * .pi * f * t)

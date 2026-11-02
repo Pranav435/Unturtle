@@ -17,6 +17,7 @@ nonisolated final class MirrorRenderer: @unchecked Sendable {
     private let request: VNGeneratePersonSegmentationRequest
     private let handler = VNSequenceRequestHandler()
     private var pool: CVPixelBufferPool?
+    private let poolLock = NSLock()
     private var poolWidth = 0
     private var poolHeight = 0
     private let colorSpace = CGColorSpaceCreateDeviceRGB()
@@ -80,7 +81,20 @@ nonisolated final class MirrorRenderer: @unchecked Sendable {
         return f?.outputImage ?? image
     }
 
+    /// Drops the buffer pool so no rendered frame stays in memory once the room closes or the
+    /// pipeline stops. Safe from any thread; the next render makes a fresh pool.
+    func releasePool() {
+        poolLock.withLock {
+            if let pool { CVPixelBufferPoolFlush(pool, .excessBuffers) }
+            pool = nil
+            poolWidth = 0
+            poolHeight = 0
+        }
+    }
+
     private func makeBuffer(width: Int, height: Int) -> CVPixelBuffer? {
+        poolLock.lock()
+        defer { poolLock.unlock() }
         if pool == nil || poolWidth != width || poolHeight != height {
             let attributes: [CFString: Any] = [
                 kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,

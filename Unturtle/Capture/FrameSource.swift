@@ -81,6 +81,7 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
 
     func stop() {
         source.stop()
+        mirror.releasePool()
         lock.withLock {
             running = false
             mirrorSlot = nil
@@ -135,6 +136,7 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
             if !wanted { mirrorSlot = nil }
             return mirrorWanted ? 30 : 15
         }
+        if !wanted { mirror.releasePool() }
         source.setFrameRate(fps)
     }
 
@@ -152,7 +154,12 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
         // The mirror runs on every frame, before the 10 Hz analysis cap.
         if lock.withLock({ mirrorWanted }) {
             let rendered = mirror.render(buffer)
-            lock.withLock { mirrorSlot = (mirrorWanted && running) ? rendered : nil }
+            let keep = lock.withLock { () -> Bool in
+                let k = mirrorWanted && running
+                mirrorSlot = k ? rendered : nil
+                return k
+            }
+            if !keep { mirror.releasePool() }   // a render in flight when the room closed
         }
         guard now - lastAnalysed >= minInterval else { return }
         lastAnalysed = now

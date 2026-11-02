@@ -73,7 +73,7 @@ struct MainWindow: View {
                     .controlSize(.large)
                     .buttonStyle(.borderedProminent)
                     .tint(Theme.green)
-                    .disabled(!model.isLive)
+                    .disabled(model.mode != .monitoring)
                 }
             }
         }

@@ -36,7 +36,7 @@ struct MenuBarContent: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(Theme.green)
-                .disabled(!model.isLive)
+                .disabled(model.mode != .monitoring)
                 Spacer()
                 SharedPauseMenu(model: model)
             }

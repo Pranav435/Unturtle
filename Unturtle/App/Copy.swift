@@ -223,6 +223,8 @@ enum Copy {
     static let cameraPicker = "Camera"
     static let systemDefault = "System default"
     static let recalibrate = "Recalibrate"
+    static let rebaselineButton = "Re-baseline"
+    static let setupHintOK = "OK"
     static let cameraNote = "After you change camera, Unturtle needs a fresh baseline because the view is different."
     static let holdDuringCalls = "Hold prompts during calls"
     static let holdDuringCallsNote = "While any app is using the microphone."

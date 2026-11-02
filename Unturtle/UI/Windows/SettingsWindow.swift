@@ -105,8 +105,12 @@ private struct CameraTab: View {
                 Text(Copy.cameraNote).font(Theme.body(12)).foregroundStyle(Theme.secondaryText)
             }
             Section {
-                Button(Copy.recalibrate) { model.recalibrate() }
-                    .disabled(!model.isLive && model.mode != .consent && model.mode != .off)
+                HStack {
+                    Button(Copy.recalibrate) { model.recalibrate() }
+                        .disabled(!model.isLive && model.mode != .consent && model.mode != .off)
+                    Button(Copy.rebaselineButton) { model.rebaseline() }
+                        .disabled(model.mode != .monitoring)
+                }
             }
         }
         .formStyle(.grouped)

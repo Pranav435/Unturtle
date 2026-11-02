@@ -9,15 +9,37 @@ nonisolated final class CameraFrameSource: NSObject, FrameSource, AVCaptureVideo
     private let queue = DispatchQueue(label: "com.unturtled.capture.camera")
     private let session = AVCaptureSession()
     private var configured = false
+    /// Capture queue only: start() was called and stop() wasn't.
+    private var wantRunning = false
     /// Capture queue only.
     private var wantedFPS: Double?
 
     /// Capture queue only. nil: the system default.
     private var deviceID: String?
 
+    /// Capture queue only. Observers for the active device unplugged and for session runtime errors.
+    private var observers: [NSObjectProtocol] = []
+
     init(deviceID: String? = nil) {
         self.deviceID = deviceID
         super.init()
+    }
+
+    deinit {
+        for o in observers { NotificationCenter.default.removeObserver(o) }
+    }
+
+    /// Capture queue only. Falls back to the system default when the active camera goes away or errors.
+    private func observe(device: AVCaptureDevice) {
+        for o in observers { NotificationCenter.default.removeObserver(o) }
+        let center = NotificationCenter.default
+        let gone = center.addObserver(forName: AVCaptureDevice.wasDisconnectedNotification, object: device, queue: nil) { [weak self] _ in
+            self?.select(deviceID: nil)
+        }
+        let failed = center.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: nil) { [weak self] _ in
+            self?.select(deviceID: nil)
+        }
+        observers = [gone, failed]
     }
 
     /// The chosen camera if it is connected, else built-in first (so a nearby iPhone isn't picked by surprise).
@@ -36,16 +58,24 @@ nonisolated final class CameraFrameSource: NSObject, FrameSource, AVCaptureVideo
             deviceID = id
             guard configured else { return }
             guard let device = Self.device(id: id), let input = try? AVCaptureDeviceInput(device: device) else { return }
+            // Add the new input before removing the old ones, so a failed add keeps the old camera.
+            let old = session.inputs
             session.beginConfiguration()
-            for old in session.inputs { session.removeInput(old) }
-            if session.canAddInput(input) { session.addInput(input) }
+            if session.canAddInput(input) {
+                session.addInput(input)
+                for o in old { session.removeInput(o) }
+                observe(device: device)
+            }
+            session.sessionPreset = session.canSetSessionPreset(.vga640x480) ? .vga640x480 : .medium
             session.commitConfiguration()
             applyFrameRate()
+            if wantRunning, !session.isRunning { session.startRunning() }
         }
     }
 
     func start() {
         queue.async { [self] in
+            wantRunning = true
             if !configured { configure() }
             if configured, !session.isRunning { session.startRunning() }
         }
@@ -53,6 +83,7 @@ nonisolated final class CameraFrameSource: NSObject, FrameSource, AVCaptureVideo
 
     func stop() {
         queue.async { [self] in
+            wantRunning = false
             if session.isRunning { session.stopRunning() }
         }
     }
@@ -81,7 +112,7 @@ nonisolated final class CameraFrameSource: NSObject, FrameSource, AVCaptureVideo
         guard let device = Self.device(id: deviceID), let input = try? AVCaptureDeviceInput(device: device) else { return }
         session.beginConfiguration()
         session.sessionPreset = session.canSetSessionPreset(.vga640x480) ? .vga640x480 : .medium
-        if session.canAddInput(input) { session.addInput(input) }
+        if session.canAddInput(input) { session.addInput(input); observe(device: device) }
         let output = AVCaptureVideoDataOutput()
         output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
         output.alwaysDiscardsLateVideoFrames = true

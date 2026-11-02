@@ -143,12 +143,19 @@ struct SharedDriftReadout: View {
 struct SharedPromptSection: View {
     let model: AppModel
 
+    private static func moveIndex(_ phase: GuidedBreak.Phase) -> Int? {
+        switch phase {
+        case .watch(let i), .move(let i): i
+        default: nil
+        }
+    }
+
     private var level: Int { model.mode == .breaking && model.shownLevel == 0 ? 4 : model.shownLevel }
 
     var body: some View {
         if let scene = model.scenePrompt {
             VStack(alignment: .leading, spacing: Theme.s) {
-                Text("Current prompt").font(Theme.mono(11, .bold)).foregroundStyle(Theme.secondaryText).textCase(.uppercase)
+                Text(Copy.currentPrompt).font(Theme.mono(11, .bold)).foregroundStyle(Theme.secondaryText).textCase(.uppercase)
                 Text(Copy.sceneTitle(scene)).font(Theme.heading(15))
                 Text(Copy.sceneBody).font(Theme.body(13)).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: Theme.s) {
@@ -161,10 +168,10 @@ struct SharedPromptSection: View {
             .background(Theme.tile, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.separator, lineWidth: 1))
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("Current prompt")
+            .accessibilityLabel(Copy.currentPrompt)
         } else if level >= 1 {
             VStack(alignment: .leading, spacing: Theme.s) {
-                Text("Current prompt").font(Theme.mono(11, .bold)).foregroundStyle(Theme.secondaryText).textCase(.uppercase)
+                Text(Copy.currentPrompt).font(Theme.mono(11, .bold)).foregroundStyle(Theme.secondaryText).textCase(.uppercase)
                 switch level {
                 case 1, 2:
                     Text(Copy.nudgeTitle(model.promptPosture)).font(Theme.heading(15))
@@ -207,11 +214,16 @@ struct SharedPromptSection: View {
                             Button(Copy.summaryDone) { model.finishBreak(done: true) }.a11yTitle(Copy.summaryDone).buttonStyle(PrimaryButtonStyle())
                             Button(Copy.summaryClose) { model.finishBreak(done: false) }.a11yTitle(Copy.summaryClose).buttonStyle(SharedControlStyle())
                         }
+                    } else if let g = model.guided, g.phase == .keepGoing {
+                        Text(Copy.keepGoingTitle).font(Theme.heading(15))
+                        Text(Copy.keepGoingSub(g.routine.moves.count - 1)).font(Theme.body(13)).foregroundStyle(Theme.secondaryText)
+                        HStack(spacing: Theme.s) {
+                            Button(Copy.keepGoingContinue) { model.keepGoing() }.a11yTitle(Copy.keepGoingContinue).buttonStyle(PrimaryButtonStyle())
+                            Button(Copy.keepGoingEnough) { model.enough() }.a11yTitle(Copy.keepGoingEnough).buttonStyle(SharedControlStyle())
+                        }
                     } else {
                         Text(Copy.breakingTitle).font(Theme.heading(15))
-                        if let g = model.guided, let m = g.current, case .watch(let i) = g.phase {
-                            Text("\(Copy.roomMoveOf(i + 1, g.routine.moves.count)) · \(m.name)").font(Theme.body(13)).foregroundStyle(Theme.secondaryText)
-                        } else if let g = model.guided, let m = g.current, case .move(let i) = g.phase {
+                        if let g = model.guided, let m = g.current, let i = Self.moveIndex(g.phase) {
                             Text("\(Copy.roomMoveOf(i + 1, g.routine.moves.count)) · \(m.name)").font(Theme.body(13)).foregroundStyle(Theme.secondaryText)
                         }
                         Button(Copy.roomEndBreak) { model.leaveBreak() }.a11yTitle(Copy.roomEndBreak).buttonStyle(SharedControlStyle())
@@ -223,7 +235,7 @@ struct SharedPromptSection: View {
             .background(Theme.tile, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.separator, lineWidth: 1))
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("Current prompt")
+            .accessibilityLabel(Copy.currentPrompt)
         }
     }
 }
