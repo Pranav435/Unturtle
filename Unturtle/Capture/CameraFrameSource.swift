@@ -12,13 +12,36 @@ nonisolated final class CameraFrameSource: NSObject, FrameSource, AVCaptureVideo
     /// Capture queue only.
     private var wantedFPS: Double?
 
-    /// Built-in camera first, so a nearby iPhone (Continuity Camera) isn't picked by surprise.
-    private static func device() -> AVCaptureDevice? {
+    /// Capture queue only. nil: the system default.
+    private var deviceID: String?
+
+    init(deviceID: String? = nil) {
+        self.deviceID = deviceID
+        super.init()
+    }
+
+    /// The chosen camera if it is connected, else built-in first (so a nearby iPhone isn't picked by surprise).
+    private static func device(id: String?) -> AVCaptureDevice? {
+        if let id, let chosen = AVCaptureDevice(uniqueID: id) { return chosen }
         let found = AVCaptureDevice.DiscoverySession(
             deviceTypes: [.builtInWideAngleCamera, .external, .continuityCamera],
             mediaType: .video, position: .unspecified
         ).devices
-        return found.first { $0.deviceType == .builtInWideAngleCamera } ?? found.first
+        return found.first { $0.deviceType == .builtInWideAngleCamera } ?? found.first ?? AVCaptureDevice.default(for: .video)
+    }
+
+    /// Switches camera, also while running. nil (or a camera that is gone) means the system default.
+    func select(deviceID id: String?) {
+        queue.async { [self] in
+            deviceID = id
+            guard configured else { return }
+            guard let device = Self.device(id: id), let input = try? AVCaptureDeviceInput(device: device) else { return }
+            session.beginConfiguration()
+            for old in session.inputs { session.removeInput(old) }
+            if session.canAddInput(input) { session.addInput(input) }
+            session.commitConfiguration()
+            applyFrameRate()
+        }
     }
 
     func start() {
@@ -55,7 +78,7 @@ nonisolated final class CameraFrameSource: NSObject, FrameSource, AVCaptureVideo
     }
 
     private func configure() {
-        guard let device = Self.device(), let input = try? AVCaptureDeviceInput(device: device) else { return }
+        guard let device = Self.device(id: deviceID), let input = try? AVCaptureDeviceInput(device: device) else { return }
         session.beginConfiguration()
         session.sessionPreset = session.canSetSessionPreset(.vga640x480) ? .vga640x480 : .medium
         if session.canAddInput(input) { session.addInput(input) }

@@ -69,15 +69,15 @@ struct SharedStatusPill: View {
 
     private var held: Bool { model.held || model.mode == .paused }
     private var dot: Color {
-        held ? Color(red: 0.79, green: 0.60, blue: 0.18) : model.isLive ? Theme.shell : Theme.muted
+        held ? Color(red: 0.79, green: 0.60, blue: 0.18) : model.isLive ? Theme.shell : Theme.secondaryText
     }
-    private var fill: Color { held ? Color(red: 0.79, green: 0.60, blue: 0.18).opacity(0.22) : model.isLive ? Theme.green.opacity(0.16) : Theme.paper2 }
+    private var fill: Color { held ? Color(red: 0.79, green: 0.60, blue: 0.18).opacity(0.22) : model.isLive ? Theme.green.opacity(0.16) : Color.secondary.opacity(0.16) }
     private var text: Color { held ? Theme.ink : model.isLive ? Theme.accent : Theme.ink }
 
     var body: some View {
         HStack(spacing: Theme.s) {
             Circle().fill(dot).frame(width: 9, height: 9)
-            Text(model.statusText).font(Theme.heading(14))
+            Text(model.statusText).font(Theme.heading(13))
         }
         .foregroundStyle(text)
         .padding(.horizontal, Theme.m)
@@ -92,12 +92,12 @@ struct SharedStateChip: View {
     var size: CGFloat = 13
 
     private var colors: (Color, Color) {
-        if model.mode == .calibrating { return (Theme.paper2, Theme.muted) }
+        if model.mode == .calibrating { return (Color.secondary.opacity(0.16), Theme.secondaryText) }
         switch model.detectorState {
         case .ok: return (Theme.green.opacity(0.16), Theme.accent)
         case .drift: return (Theme.coral.opacity(0.06), Theme.coralInk)
-        case .unsure, .away, .someoneElse: return (Theme.paper2, Theme.ink)
-        case nil: return (Theme.paper2, Theme.muted)
+        case .unsure, .away, .someoneElse: return (Color.secondary.opacity(0.16), Color.primary)
+        case nil: return (Color.secondary.opacity(0.16), Theme.secondaryText)
         }
     }
 
@@ -130,7 +130,7 @@ struct SharedDriftReadout: View {
             if let p = model.furthest {
                 Text("\(p.name.lowercased()) · of your line")
                     .font(Theme.body(13))
-                    .foregroundStyle(Theme.muted)
+                    .foregroundStyle(Theme.secondaryText)
             }
             SharedStateChip(model: model)
         }
@@ -148,9 +148,9 @@ struct SharedPromptSection: View {
     var body: some View {
         if let scene = model.scenePrompt {
             VStack(alignment: .leading, spacing: Theme.s) {
-                Text("Current prompt").font(Theme.mono(11, .bold)).foregroundStyle(Theme.muted).textCase(.uppercase)
+                Text("Current prompt").font(Theme.mono(11, .bold)).foregroundStyle(Theme.secondaryText).textCase(.uppercase)
                 Text(Copy.sceneTitle(scene)).font(Theme.heading(15))
-                Text(Copy.sceneBody).font(Theme.body(13)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Text(Copy.sceneBody).font(Theme.body(13)).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: Theme.s) {
                     Button(Copy.rebaseline) { model.rebaseline() }.a11yTitle(Copy.rebaseline).buttonStyle(PrimaryButtonStyle())
                     Button(Copy.keepBaseline) { model.keepBaseline() }.a11yTitle(Copy.keepBaseline).buttonStyle(SharedControlStyle())
@@ -158,24 +158,24 @@ struct SharedPromptSection: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Theme.m)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.line, lineWidth: 1))
+            .background(Theme.tile, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.separator, lineWidth: 1))
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Current prompt")
         } else if level >= 1 {
             VStack(alignment: .leading, spacing: Theme.s) {
-                Text("Current prompt").font(Theme.mono(11, .bold)).foregroundStyle(Theme.muted).textCase(.uppercase)
+                Text("Current prompt").font(Theme.mono(11, .bold)).foregroundStyle(Theme.secondaryText).textCase(.uppercase)
                 switch level {
                 case 1, 2:
                     Text(Copy.nudgeTitle(model.promptPosture)).font(Theme.heading(15))
-                    Text(level == 1 ? Copy.nudgeSub(model.promptPosture) : Copy.nudgeSubChime).font(Theme.body(13)).foregroundStyle(Theme.muted)
+                    Text(level == 1 ? Copy.nudgeSub(model.promptPosture) : Copy.nudgeSubChime).font(Theme.body(13)).foregroundStyle(Theme.secondaryText)
                     HStack(spacing: Theme.s) {
                         Button(Copy.dismiss) { model.respond(.dismissNudge) }.a11yTitle(Copy.dismiss).buttonStyle(SharedControlStyle())
                         Button(Copy.notSlouching) { model.respond(.notSlouching) }.a11yTitle(Copy.notSlouching).buttonStyle(SharedControlStyle())
                     }
                 case 3:
                     Text(Copy.breakTitle).font(Theme.heading(15)).fixedSize(horizontal: false, vertical: true)
-                    Text(Copy.breakSub(model.promptPosture)).font(Theme.body(13)).foregroundStyle(Theme.muted)
+                    Text(Copy.breakSub(model.promptPosture)).font(Theme.body(13)).foregroundStyle(Theme.secondaryText)
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: Theme.s) {
                             Button(Copy.startBreak) { model.startBreak() }.a11yTitle(Copy.startBreak).buttonStyle(PrimaryButtonStyle())
@@ -191,7 +191,7 @@ struct SharedPromptSection: View {
                         }
                     }
                     DisclosureGroup(isExpanded: Binding(get: { model.whyExpanded }, set: { model.whyExpanded = $0 })) {
-                        Text(model.reason).font(Theme.body(13)).foregroundStyle(Theme.muted)
+                        Text(model.reason).font(Theme.body(13)).foregroundStyle(Theme.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.top, 2)
@@ -212,8 +212,8 @@ struct SharedPromptSection: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Theme.m)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.line, lineWidth: 1))
+            .background(Theme.tile, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.separator, lineWidth: 1))
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Current prompt")
         }
@@ -232,7 +232,7 @@ struct SharedControlStyle: ButtonStyle {
             .foregroundStyle(selected ? Color.white : Theme.ink)
             .padding(.horizontal, Theme.m).padding(.vertical, 6)
             .frame(minHeight: 28)
-            .background(selected ? Theme.green : Theme.paper2, in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
+            .background(selected ? Theme.green : Color.secondary.opacity(0.16), in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
             .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.4)
             .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? 0.97 : 1))
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
@@ -240,36 +240,26 @@ struct SharedControlStyle: ButtonStyle {
     }
 }
 
-/// Pause / Meeting mode / Recalibrate / Today / Inside Unturtle / Settings / Quit.
-struct SharedControls: View {
+/// Pause ▾ (30 min, 1 h, until tomorrow, Resume). Shared by the dashboard header and the menu bar popover.
+struct SharedPauseMenu: View {
     let model: AppModel
-    var showInside = true
+
+    private var isPaused: Bool { model.mode == .paused }
 
     var body: some View {
-        let live = model.isLive
-        let paused = model.mode == .paused
-        VStack(alignment: .leading, spacing: Theme.s) {
-            if model.mode == .consent || model.mode == .off {
-                Button(Copy.turnOnCamera + "…") { model.openConsent() }.a11yTitle(Copy.turnOnCamera + "…").buttonStyle(PrimaryButtonStyle())
+        Menu {
+            Button(Copy.pauseHalfHour) { model.pause(for: .halfHour) }
+            Button(Copy.pauseHour) { model.pause(for: .hour) }
+            Button(Copy.pauseUntilTomorrow) { model.pause(for: .untilTomorrow) }
+            if isPaused || model.pausedUntil != nil {
+                Divider()
+                Button(Copy.resume) { model.resume() }
             }
-            HStack(spacing: Theme.s) {
-                Button(paused ? "Resume" : "Pause") { model.togglePause() }.a11yTitle(paused ? "Resume" : "Pause")
-                    .disabled(!live && !paused)
-                Button("Meeting mode") { model.toggleMeeting() }.a11yTitle("Meeting mode")
-                    .buttonStyle(SharedControlStyle(selected: model.held))
-                    .accessibilityAddTraits(model.held ? .isSelected : [])
-                    .accessibilityValue(model.held ? "on" : "off")
-                    .disabled(!live)
-                Button("Recalibrate") { model.recalibrate() }.a11yTitle("Recalibrate").disabled(!live)
-            }
-            HStack(spacing: Theme.s) {
-                Button("Today") { model.openToday() }.a11yTitle("Today")
-                if showInside { Button("Inside Unturtle") { model.openMain() }.a11yTitle("Inside Unturtle") }
-                Button("Settings") { model.openSettings() }.a11yTitle("Settings")
-            }
-            Button("Quit Unturtle") { model.quit() }.a11yTitle("Quit Unturtle").buttonStyle(QuietButtonStyle()).padding(.leading, -Theme.m)
+        } label: {
+            Label(isPaused ? Copy.paused : Copy.pause, systemImage: isPaused ? "pause.circle.fill" : "pause.circle")
         }
-        .buttonStyle(SharedControlStyle())
-        .fixedSize(horizontal: false, vertical: true)
+        .menuStyle(.borderedButton)
+        .fixedSize()
+        .disabled(!model.isLive && !isPaused)
     }
 }

@@ -11,7 +11,7 @@ struct UnturtleApp: App {
             MainWindow(model: model)
                 .windowBridge(model, delegate: delegate)
         }
-        .defaultSize(width: 1120, height: 760)
+        .defaultSize(width: 720, height: 560)
 
         Window(Copy.consentTitle, id: "consent") {
             ConsentWindow(model: model).windowBridge(model, delegate: delegate)
@@ -25,19 +25,8 @@ struct UnturtleApp: App {
         .windowResizability(.contentSize)
         .defaultPosition(.center)
 
-        Window(Copy.todayTitle, id: "today") {
-            TodayWindow(model: model)
-        }
-        .windowResizability(.contentSize)
-
-        Window("Settings", id: "settings") {
-            SettingsWindow(model: model)
-        }
-        .windowResizability(.contentSize)
-        .commands {
-            CommandGroup(replacing: .appSettings) {
-                Button("Settings…") { model.openSettings() }.keyboardShortcut(",")
-            }
+        Settings {
+            SettingsView(model: model)
         }
 
         MenuBarExtra {
@@ -72,7 +61,15 @@ private struct WindowBridge: ViewModifier {
         content.onAppear {
             guard model.openWindow == nil else { return }
             let open = openWindow, dismiss = dismissWindow
-            model.openWindow = { open(id: $0) }
+            model.openWindow = { id in
+                switch id {
+                // The Settings scene has no window id; the app's Settings command opens it.
+                case "settings": NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+                // The Today window is gone; the dashboard is the main window.
+                case "today": open(id: "main")
+                default: open(id: id)
+                }
+            }
             model.dismissWindow = { dismiss(id: $0) }
             delegate.model = model
             model.start()

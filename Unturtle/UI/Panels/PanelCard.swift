@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Shared card chrome for the corner panels: opaque card, 14 pt corners, a soft neutral shadow
+/// Shared card chrome for the corner panels: material card, 14 pt corners, a soft neutral shadow
 /// inside padding so the hosting window never clips it. No entry animation (PanelController fades).
 struct PanelCard<Content: View>: View {
     var width: CGFloat = 372
@@ -12,7 +12,7 @@ struct PanelCard<Content: View>: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 16)
             .frame(width: width, alignment: .leading)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
             .overlay {
                 if let outline {
                     RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)

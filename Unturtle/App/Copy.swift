@@ -1,3 +1,4 @@
+import Foundation
 import UnturtleCore
 
 /// UI copy. Phase 1 came verbatim from 4_Prototype/index.html ("laptop" → "Mac"); Phase 2 names
@@ -66,6 +67,7 @@ enum Copy {
     static let consentBody = "Unturtle watches for four things, compared with how you sit when you're comfortable: your head dropping, leaning in close, sinking in your chair and leaning to one side."
     static let consentFacts = [
         "Frames are read on this Mac and dropped straight away.",
+        "The camera image appears only in the Break room, during a break you started.",
         "No video, no photos, no face recognition. Nothing is uploaded.",
         "Pause or quit any time from the menu bar.",
     ]
@@ -104,21 +106,12 @@ enum Copy {
 
     // Today
     static let todayTitle = "Today"
-    static let statLabels = ["prompts", "times you sat back up", "breaks you confirmed", "snoozed", "dismissed", "marked as wrong"]
     static let storedHeading = "What's stored, on this Mac only"
     static let historyEmpty = "History is off or empty"
     static let keepHistory = "Keep history"
     static let deleteHistory = "Delete my history"
     static let historyDeleted = "History deleted from this Mac."
     static let notAScore = "Not a posture score. Not medical advice. If something hurts, see a professional."
-
-    // Inside Unturtle
-    static let insideHeading = "Furthest from your baseline"
-    static let ladderHeading = "Prompt ladder"
-    static let ladder = ["Observe", "Corner nudge", "Soft chime", "Suggest a break", "Confirm the break"]
-    static let logHeading = "Policy log"
-    static let logSubheading = "rules, no black box"
-    static let stockClip = "stock clip (Pexels 7279471) used as the camera feed"
 
     // About
     static let aid = "Unturtle is a work-habit aid, not a medical device."
@@ -158,4 +151,96 @@ enum Copy {
     static let someoneNearOff = "Prompts are back."
     static let someoneElseOn = "Someone else is in your seat. Measuring is paused."
     static let someoneElseOff = "You're back. Measuring again."
+
+    // Dashboard
+    static let wordmark = "Unturtle"
+    static let currentSit = "Current sit"
+    static func sitLimitNote(_ minutes: Int) -> String { "Break suggested at \(minutes) min" }
+    static let takeBreakNow = "Take a break now"
+    static let pause = "Pause"
+    static let paused = "Paused"
+    static let resume = "Resume"
+    static let pauseHalfHour = "For 30 minutes"
+    static let pauseHour = "For 1 hour"
+    static let pauseUntilTomorrow = "Until tomorrow"
+    static let statSitting = "Sitting today"
+    static let statLongest = "Longest sit"
+    static let statBreaks = "Breaks"
+    static let statSatUp = "Sat back up"
+    static let statNudges = "Nudges"
+    static let dayHeading = "Your day"
+    static let dayEmpty = "Nothing recorded yet today."
+    static func kindName(_ k: DaySegment.Kind) -> String {
+        switch k {
+        case .sitting: "Sitting"
+        case .away: "Away"
+        case .breakTime: "Break"
+        case .call: "Call"
+        case .off: "Off"
+        }
+    }
+    static let privacyFooter = "On this Mac only · nothing uploaded"
+    static let notMedical = "Not medical advice"
+    static let openUnturtle = "Open Unturtle"
+    static let settingsEllipsis = "Settings…"
+    static let quit = "Quit Unturtle"
+    static let calibratingHeading = "Learning your baseline"
+
+    /// "4 h 10 min", "52 min", "0 min".
+    static func duration(_ seconds: TimeInterval) -> String {
+        let total = max(0, Int((seconds / 60).rounded()))
+        let h = total / 60, m = total % 60
+        if h == 0 { return "\(m) min" }
+        return m == 0 ? "\(h) h" : "\(h) h \(m) min"
+    }
+
+    /// "Sitting 4 h 10 min, away 52 min, 3 breaks, 1 call".
+    static func daySummary(_ segments: [DaySegment]) -> String {
+        func total(_ k: DaySegment.Kind) -> Double { segments.filter { $0.kind == k }.reduce(0) { $0 + max(0, $1.end - $1.start) } }
+        func count(_ k: DaySegment.Kind) -> Int { segments.filter { $0.kind == k }.count }
+        if segments.isEmpty { return dayEmpty }
+        let b = count(.breakTime), c = count(.call)
+        return "Sitting \(duration(total(.sitting))), away \(duration(total(.away))), \(b) \(b == 1 ? "break" : "breaks"), \(c) \(c == 1 ? "call" : "calls")"
+    }
+
+    // Settings
+    static let tabGeneral = "General"
+    static let tabCamera = "Camera"
+    static let tabPrompts = "Prompts"
+    static let tabPrivacy = "Privacy"
+    static let tabAbout = "About"
+    static let launchAtLogin = "Launch at login"
+    static let chime = "Chime"
+    static let chimeNote = "One soft sound when a prompt needs a second look."
+    static let breakMusic = "Break music"
+    static let sitLimit = "Suggest a break after"
+    static func minutes(_ m: Int) -> String { "\(m) min" }
+    static let workHours = "Work hours"
+    static let workHoursOn = "Only watch during work hours"
+    static let workHoursNote = "Outside these hours the camera is off."
+    static let workStart = "From"
+    static let workEnd = "To"
+    static let cameraPicker = "Camera"
+    static let systemDefault = "System default"
+    static let recalibrate = "Recalibrate"
+    static let cameraNote = "After you change camera, Unturtle needs a fresh baseline because the view is different."
+    static let holdDuringCalls = "Hold prompts during calls"
+    static let holdDuringCallsNote = "While any app is using the microphone."
+    static let edgeGlow = "Edge glow"
+    static let hotkeyNote = "⌃⇧U acts on the current prompt from any app."
+    static let storedItems = [
+        "Counts of prompts, breaks and sat-back-ups, by day.",
+        "Your baseline and lines, as numbers.",
+        "Your settings.",
+    ]
+    static let notStored = "Never stored: video, photos, faces or audio."
+
+    // Calibration: Setup hint (DECISION 49)
+    static let setupHintHeading = "A setup tip"
+    static func setupHint(_ h: SetupHint) -> String {
+        switch h {
+        case .screenLow: "Your screen looks low in the camera's view. Raising it, or tilting the camera down, keeps you well in frame."
+        case .sittingClose: "You're sitting close to the camera. Moving back a little gives Unturtle a wider view."
+        }
+    }
 }

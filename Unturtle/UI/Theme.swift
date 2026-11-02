@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UnturtleCore
 
 /// Design tokens for Unturtle. A namespace, deliberately not extensions on `Color`,
 /// so nothing clashes with Xcode's generated asset symbols.
@@ -38,20 +39,40 @@ enum Theme {
         static let card = NSColor(named: "card")!
     }
 
-    // MARK: Fonts (Bricolage Grotesque, loaded via ATSApplicationFontsPath)
+    // MARK: Fonts (system SF Pro; Bricolage only for the wordmark)
     enum FontName {
         static let extraBold = "BricolageGrotesque-ExtraBold"
-        static let bold = "BricolageGrotesque-Bold"
-        static let medium = "BricolageGrotesque-Medium"
-        static let regular = "BricolageGrotesque-Regular"
     }
 
-    static func title(_ size: CGFloat = 22) -> Font { .custom(FontName.extraBold, size: size) }
-    static func heading(_ size: CGFloat = 16) -> Font { .custom(FontName.bold, size: size) }
-    static func body(_ size: CGFloat = 14) -> Font { .custom(FontName.regular, size: size) }
-    static func medium(_ size: CGFloat = 14) -> Font { .custom(FontName.medium, size: size) }
+    /// The "Unturtle" wordmark, the one place the brand face appears.
+    static func wordmark(_ size: CGFloat = 22) -> Font { .custom(FontName.extraBold, size: size) }
+    static func title(_ size: CGFloat = 22) -> Font { .system(size: size, weight: .bold) }
+    static func heading(_ size: CGFloat = 16) -> Font { .system(size: size, weight: .semibold) }
+    static func body(_ size: CGFloat = 14) -> Font { .system(size: size, weight: .regular) }
+    static func medium(_ size: CGFloat = 14) -> Font { .system(size: size, weight: .medium) }
+    /// Timers and counts: SF Pro with fixed-width digits so numbers don't jitter.
+    static func digits(_ size: CGFloat = 14, _ weight: Font.Weight = .regular) -> Font {
+        .system(size: size, weight: weight).monospacedDigit()
+    }
     static func mono(_ size: CGFloat = 12, _ weight: Font.Weight = .regular) -> Font {
         .system(size: size, weight: weight, design: .monospaced)
+    }
+
+    // MARK: System surfaces
+    static let windowBackground = Color(nsColor: .windowBackgroundColor)
+    static let tile = Color(nsColor: .controlBackgroundColor)
+    static let separator = Color(nsColor: .separatorColor)
+    static let secondaryText = Color(nsColor: .secondaryLabelColor)
+
+    /// Day strip kinds. Always paired with a text legend, so colour is never the only cue.
+    static func dayColor(_ k: DaySegment.Kind) -> Color {
+        switch k {
+        case .sitting: green
+        case .away: Color(nsColor: .systemGray)
+        case .breakTime: Color(nsColor: .systemBlue)
+        case .call: Color(nsColor: .systemPurple)
+        case .off: Color(nsColor: .tertiaryLabelColor)
+        }
     }
 
     // MARK: Spacing and shape
@@ -88,7 +109,7 @@ struct QuietButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Theme.medium(14))
-            .foregroundStyle(Theme.muted)
+            .foregroundStyle(Theme.secondaryText)
             .padding(.horizontal, Theme.m)
             .padding(.vertical, Theme.s)
             .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.4)

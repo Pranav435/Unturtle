@@ -5,28 +5,35 @@ struct CalibrationWindow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.m) {
-            Text(Copy.calibrationTitle(model.calibrationStep, rebaseline: model.rebaselining)).font(Theme.title(24))
+            Text(Copy.calibrationTitle(model.calibrationStep, rebaseline: model.rebaselining)).font(Theme.title(22))
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Text(Copy.calibrationBody(model.calibrationStep, rebaseline: model.rebaselining)).font(Theme.body(15))
+            Text(Copy.calibrationBody(model.calibrationStep, rebaseline: model.rebaselining)).font(Theme.body(14))
                 .fixedSize(horizontal: false, vertical: true)
 
-            ZStack(alignment: .leading) {
-                Capsule().fill(Theme.paper2)
-                GeometryReader { g in
-                    Capsule().fill(Theme.shell).frame(width: g.size.width * model.calibrationFraction)
-                }
-            }
-            .frame(height: 12)
-            .padding(.top, Theme.s)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Calibration progress")
-            .accessibilityValue("\(Int(model.calibrationFraction * 100)) percent")
+            ProgressView(value: model.calibrationFraction)
+                .tint(Theme.green)
+                .padding(.top, Theme.xs)
+                .accessibilityLabel("Calibration progress")
+                .accessibilityValue("\(Int(model.calibrationFraction * 100)) percent")
 
-            Text(model.calibrationText).font(Theme.mono(12)).foregroundStyle(Theme.muted)
+            Text(model.calibrationText).font(Theme.digits(12)).foregroundStyle(Theme.secondaryText)
+
+            if model.calibrationStep == .done, let hint = model.setupHint {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(Copy.setupHintHeading, systemImage: "lightbulb").font(Theme.heading(13))
+                    Text(Copy.setupHint(hint)).font(Theme.body(13)).foregroundStyle(Theme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(Theme.m)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.tile, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.separator))
+                .accessibilityElement(children: .combine)
+            }
         }
         .padding(Theme.xl + 4)
         .frame(width: 460, alignment: .leading)
-        .background(Theme.paper)
+        .background(Theme.windowBackground)
     }
 }

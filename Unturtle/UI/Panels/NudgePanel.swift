@@ -19,11 +19,11 @@ struct NudgePanel: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(back ? Copy.backTitle : Copy.nudgeTitle(model.promptPosture))
                             .font(Theme.heading(17))
-                            .foregroundStyle(Theme.ink)
+                            .foregroundStyle(Color.primary)
                         if !back {
                             Text(chime ? Copy.nudgeSubChime : Copy.nudgeSub(model.promptPosture))
                                 .font(Theme.body(14))
-                                .foregroundStyle(Theme.muted)
+                                .foregroundStyle(Theme.secondaryText)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -35,7 +35,7 @@ struct NudgePanel: View {
                             .buttonStyle(LinkButtonStyle())
                         Button(Copy.notSlouching) { model.respond(.notSlouching) }.a11yTitle(Copy.notSlouching)
                             .buttonStyle(LinkButtonStyle())
-                            .foregroundStyle(Theme.muted)
+                            .foregroundStyle(Theme.secondaryText)
                     }
                     .padding(.leading, 68)
                 }

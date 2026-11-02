@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A small dark pill. PanelController removes it after 2.6 s.
+/// A small material pill. PanelController removes it after 2.6 s.
 struct ToastPanel: View {
     let toast: ToastText
 
@@ -8,10 +8,10 @@ struct ToastPanel: View {
         Text(toast.text)
             .fixedSize()
             .font(Theme.medium(14))
-            .foregroundStyle(Theme.paper)
+            .foregroundStyle(Color.primary)
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
-            .background(Theme.ink, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(.regularMaterial, in: Capsule())
             .shadow(color: .black.opacity(0.16), radius: 12, x: 0, y: 5)
             .padding(.horizontal, 24)
             .padding(.top, 12)

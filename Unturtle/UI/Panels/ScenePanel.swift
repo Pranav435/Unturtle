@@ -10,11 +10,11 @@ struct ScenePanel: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(Copy.sceneTitle(model.scenePrompt ?? .moved))
                         .font(Theme.heading(17))
-                        .foregroundStyle(Theme.ink)
+                        .foregroundStyle(Color.primary)
                         .accessibilityAddTraits(.isHeader)
                     Text(Copy.sceneBody)
                         .font(Theme.body(14))
-                        .foregroundStyle(Theme.muted)
+                        .foregroundStyle(Theme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)
