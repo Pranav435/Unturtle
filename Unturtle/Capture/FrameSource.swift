@@ -4,7 +4,6 @@ import CoreVideo
 import Foundation
 import QuartzCore
 import UnturtleCore
-import Vision
 
 /// Emits frames on its own serial capture queue (guardrail 1: frames stay there).
 nonisolated protocol FrameSource: AnyObject, Sendable {
@@ -180,8 +179,11 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
         let aspect = Double(CVPixelBufferGetWidth(buffer)) / Double(max(1, CVPixelBufferGetHeight(buffer)))
 
         // Background check: this frame is the new reference, or is due to be checked against it.
+        // Only once a body is found: until then nobody can be masked out, and a user Vision lost in
+        // a slouch, or someone close to the lens, would read as the background moving.
+        let bodyFound = !people.isEmpty
         let (makeReference, checkAgainst) = lock.withLock { () -> (Bool, Thumbnail?) in
-            guard backgroundEnabled else { return (false, nil) }
+            guard backgroundEnabled, bodyFound else { return (false, nil) }
             if referenceRequested { return (true, nil) }
             guard let reference, now - lastBackground >= Self.backgroundInterval else { return (false, nil) }
             return (false, reference)
@@ -192,8 +194,8 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
             let current = Thumbnail(pixels: grey, regions: Self.personRegions(people: people, faces: faces, aspect: aspect))
             if makeReference {
                 newReference = current
-            } else if let checkAgainst, let shift = Self.backgroundShift(reference: checkAgainst, current: current) {
-                check = BackgroundCheck(t: now, shift: shift)
+            } else if let checkAgainst {
+                check = Self.backgroundCheck(reference: checkAgainst, current: current, at: now)
             }
         }
 
@@ -275,41 +277,108 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
         return regions
     }
 
-    private static func mask(_ pixels: inout [UInt8], _ regions: [CGRect]) {
+    /// Which thumbnail pixels fall inside any of `regions`.
+    private static func mask(_ regions: [CGRect]) -> [Bool] {
         let w = thumbWidth, h = thumbHeight
+        var masked = [Bool](repeating: false, count: w * h)
         for r in regions {
             let x0 = max(0, Int((r.minX * Double(w)).rounded(.down))), x1 = min(w, Int((r.maxX * Double(w)).rounded(.up)))
             let y0 = max(0, Int((r.minY * Double(h)).rounded(.down))), y1 = min(h, Int((r.maxY * Double(h)).rounded(.up)))
             guard x0 < x1, y0 < y1 else { continue }
-            for y in y0..<y1 { for x in x0..<x1 { pixels[y * w + x] = 128 } }
+            for y in y0..<y1 { for x in x0..<x1 { masked[y * w + x] = true } }
+        }
+        return masked
+    }
+
+    /// Half size: each pixel the mean of four, masked if any of the four is.
+    private static func halve(_ pixels: [UInt8], _ masked: [Bool], _ w: Int, _ h: Int) -> ([UInt8], [Bool]) {
+        let w2 = w / 2, h2 = h / 2
+        var small = [UInt8](repeating: 0, count: w2 * h2), smallMasked = [Bool](repeating: false, count: w2 * h2)
+        for y in 0..<h2 {
+            for x in 0..<w2 {
+                let i = 2 * y * w + 2 * x
+                small[y * w2 + x] = UInt8((Int(pixels[i]) + Int(pixels[i + 1]) + Int(pixels[i + w]) + Int(pixels[i + w + 1])) / 4)
+                smallMasked[y * w2 + x] = masked[i] || masked[i + 1] || masked[i + w] || masked[i + w + 1]
+            }
+        }
+        return (small, smallMasked)
+    }
+
+    /// A thumbnail laid out for the search: 1 where unmasked, and there the pixel (centred on 128)
+    /// and its square, 0 elsewhere, inside a zero border as wide as the largest shift searched. A
+    /// shifted pixel then never wraps to the next row, so one shift's sums are six whole-plane dot
+    /// products (vDSP, fast in Debug builds too).
+    private struct Planes {
+        let h: Int, rx: Int, ry: Int, stride: Int
+        /// Index of the first image row's left border.
+        let rows: Int
+        var on: [Float], v: [Float], v2: [Float]
+
+        init(_ pixels: [UInt8], _ masked: [Bool], w: Int, h: Int, rx: Int, ry: Int) {
+            self.h = h; self.rx = rx; self.ry = ry
+            stride = w + 2 * rx
+            rows = (ry + 1) * stride
+            on = [Float](repeating: 0, count: (h + 2 * ry + 2) * stride)
+            v = on
+            v2 = on
+            for y in 0..<h {
+                for x in 0..<w where !masked[y * w + x] {
+                    let i = rows + y * stride + rx + x, p = Float(pixels[y * w + x]) - 128
+                    on[i] = 1; v[i] = p; v2[i] = p * p
+                }
+            }
         }
     }
 
-    private static func pixelBuffer(_ pixels: [UInt8]) -> CVPixelBuffer? {
-        var out: CVPixelBuffer?
-        guard CVPixelBufferCreate(nil, thumbWidth, thumbHeight, kCVPixelFormatType_OneComponent8, nil, &out) == kCVReturnSuccess, let out else { return nil }
-        CVPixelBufferLockBaseAddress(out, [])
-        defer { CVPixelBufferUnlockBaseAddress(out, []) }
-        guard let base = CVPixelBufferGetBaseAddress(out) else { return nil }
-        let stride = CVPixelBufferGetBytesPerRow(out)
-        pixels.withUnsafeBufferPointer { src in
-            for y in 0..<thumbHeight { memcpy(base + y * stride, src.baseAddress! + y * thumbWidth, thumbWidth) }
+    /// Zero-mean normalised correlation of `a` at (x, y) with `b` at (x + dx, y + dy), over pixels
+    /// unmasked at both places. nil with fewer than `minCount` of them, or a flat background (variance
+    /// under one grey level). `a` and `b` share one layout.
+    private static func correlation(_ a: Planes, _ b: Planes, dx: Int, dy: Int, minCount: Int) -> Double? {
+        guard abs(dx) <= a.rx, abs(dy) <= a.ry else { return nil }
+        let offset = dy * a.stride + dx, count = vDSP_Length(a.h * a.stride)
+        func dot(_ x: [Float], _ y: [Float]) -> Double {
+            var r: Float = 0
+            x.withUnsafeBufferPointer { x in
+                y.withUnsafeBufferPointer { y in
+                    vDSP_dotpr(x.baseAddress! + a.rows, 1, y.baseAddress! + a.rows + offset, 1, &r, count)
+                }
+            }
+            return Double(r)
         }
-        return out
+        let n = dot(a.on, b.on)
+        guard n >= Double(minCount) else { return nil }
+        let sa = dot(a.v, b.on), sb = dot(a.on, b.v)
+        let va = dot(a.v2, b.on) - sa * sa / n, vb = dot(a.on, b.v2) - sb * sb / n
+        guard va > n, vb > n else { return nil }
+        return (dot(a.v, b.v) - sa * sb / n) / (va * vb).squareRoot()
     }
 
-    /// Translation of `current` against `reference` as a fraction of the frame width, people
-    /// masked out of both. nil on any error.
-    private static func backgroundShift(reference: Thumbnail, current: Thumbnail) -> Double? {
-        let regions = reference.regions + current.regions
-        var a = reference.pixels, b = current.pixels
-        mask(&a, regions)
-        mask(&b, regions)
-        guard let target = pixelBuffer(a), let image = pixelBuffer(b) else { return nil }
-        let request = VNTranslationalImageRegistrationRequest(targetedCVPixelBuffer: target)
-        let handler = VNImageRequestHandler(cvPixelBuffer: image, orientation: .up, options: [:])
-        do { try handler.perform([request]) } catch { return nil }
-        guard let t = (request.results?.first as? VNImageTranslationAlignmentObservation)?.alignmentTransform else { return nil }
-        return hypot(Double(t.tx), Double(t.ty)) / Double(thumbWidth)
+    /// Where the background lines up best with the reference, people masked out of both, and how
+    /// well, beside how well it lines up unshifted. Searched at half size over ±30% of the frame,
+    /// then ±2 pixels at full size. nil when under a tenth of the thumbnail is background in both.
+    /// (Vision's translational registration, used before, gave shifts of half the frame with the
+    /// camera still, worst when leaning in left little background: false Camera moved prompts.)
+    private static func backgroundCheck(reference: Thumbnail, current: Thumbnail, at t: Double) -> BackgroundCheck? {
+        let w = thumbWidth, h = thumbHeight, minCount = w * h / 10
+        let w2 = w / 2, h2 = h / 2, rx = w2 * 3 / 10, ry = h2 * 3 / 10
+        let masked = mask(reference.regions + current.regions)
+        let fullA = Planes(reference.pixels, masked, w: w, h: h, rx: 2 * rx + 2, ry: 2 * ry + 2)
+        let fullB = Planes(current.pixels, masked, w: w, h: h, rx: 2 * rx + 2, ry: 2 * ry + 2)
+        guard let still = correlation(fullA, fullB, dx: 0, dy: 0, minCount: minCount) else { return nil }
+        let (a2, masked2) = halve(reference.pixels, masked, w, h), (b2, _) = halve(current.pixels, masked, w, h)
+        let halfA = Planes(a2, masked2, w: w2, h: h2, rx: rx, ry: ry), halfB = Planes(b2, masked2, w: w2, h: h2, rx: rx, ry: ry)
+        var coarse = (dx: 0, dy: 0, match: -Double.infinity)
+        for dy in -ry...ry {
+            for dx in -rx...rx {
+                if let c = correlation(halfA, halfB, dx: dx, dy: dy, minCount: minCount / 4), c > coarse.match { coarse = (dx, dy, c) }
+            }
+        }
+        var best = (dx: 0, dy: 0, match: still)
+        for dy in (2 * coarse.dy - 2)...(2 * coarse.dy + 2) {
+            for dx in (2 * coarse.dx - 2)...(2 * coarse.dx + 2) {
+                if let c = correlation(fullA, fullB, dx: dx, dy: dy, minCount: minCount), c > best.match { best = (dx, dy, c) }
+            }
+        }
+        return BackgroundCheck(t: t, dx: Double(best.dx) / Double(w), dy: Double(best.dy) / Double(w), match: best.match, still: still)
     }
 }

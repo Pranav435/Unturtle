@@ -322,3 +322,25 @@ Mon 2 Nov 2026, after the user's first real-camera run. Calibration often showed
   - real shrugs and rolls (the thresholds are estimates);
   - the Break room layout and tone levels;
   - VoiceOver on the new calibration window and HUD.
+
+# Fix: false "camera moved" prompts while slouching
+
+Tue 3 Nov 2026. The user reported that slouching often raised the camera prompt with the camera untouched.
+
+- **Cause, reproduced** by replaying the background check on the stock clip (fixed camera):
+  - `VNTranslationalImageRegistrationRequest` on the masked thumbnails returned shifts of 59–73% of the width while the user sat still. During the lean-in it returned 4.0–4.8%, so three checks in a row raised a false prompt.
+  - When Vision found no body, nobody was masked out and the shift was meaningless.
+  - The launch check, re-run after every wake, unlock and resume, judged the first 5 s of landmarks. A slouch at that moment read as "Things look different from last time".
+- **Fix:**
+  - **Search:** the pipeline searches for the best shift with a masked correlation search (vDSP; about 10 ms per check, 27 ms in Debug), replacing Vision's registration.
+  - **Check values:** `BackgroundCheck` carries `dx`, `dy`, `match` and `still`.
+  - **What counts as moved:** `SceneCheck` counts a check as moved only if the shift is ≥ 4%, the background lines up at ≥ 0.85, and it lines up better than with no shift. Three such checks in a row must land within 3% of each other.
+  - **Body required:** references and checks wait for a frame where a body is found.
+  - **Launch check:** it says "different" only after 30 s of being seen without one matching 5-second stretch.
+- **Deviates from:** DECISIONS 24 (adds the line-up and same-place conditions) and the Launch check row (30 s instead of the first 5 s). ADR 0006 and the glossary are updated.
+- **Checked on the stock clip** with the app's own code: a fixed camera gave no moved checks wherever the reference was taken. Simulated 4–18% pans and tilts, and pan plus closer, all raised the prompt.
+- **Gates:**
+  - `swift test`: 253 passed, including the new `SceneCheckTests`.
+  - `unturtle-replay --clip`: pass.
+  - Debug app build: no warnings. Not launched.
+- **Not verified, needs a person:** the real webcam: a long slouch, a real lid tilt, and a dim room.

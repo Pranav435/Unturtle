@@ -42,6 +42,13 @@ public struct Scene: Sendable {
     public var seconds: Double { segments.reduce(0) { $0 + $1.seconds } }
 }
 
+public extension BackgroundCheck {
+    /// A check on a clear background: after a move it lines up again at `shift`; a still camera lines up at 0.
+    static func synthetic(t: Double, shift: Double) -> BackgroundCheck {
+        BackgroundCheck(t: t, dx: shift, dy: 0, match: 0.97, still: shift > 0 ? 0.7 : 0.97)
+    }
+}
+
 public struct ReplayResult: Sendable {
     public struct Prompt: Sendable, Equatable {
         public var t: Double
@@ -102,7 +109,7 @@ public enum Replay {
             var frames: [PoseFrame] = []
             if t >= nextFrame { frames.append(frame(people)); nextFrame += 1 / frameRate }
             var checks: [BackgroundCheck] = []
-            if referenced && t >= nextCheck { checks.append(BackgroundCheck(t: t, shift: shift)); nextCheck = t + 5 }
+            if referenced && t >= nextCheck { checks.append(.synthetic(t: t, shift: shift)); nextCheck = t + 5 }
             for e in session.tick(frames: frames, background: checks, dtReal: 1 / tickRate) {
                 switch e {
                 case .showPrompt(let level, let posture):

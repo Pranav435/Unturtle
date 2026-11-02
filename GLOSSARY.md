@@ -85,7 +85,7 @@ Another person beside or behind the user for 15 seconds or more, at least half t
 _Avoid_: audience, shoulder surfer
 
 **Camera moved**:
-The background shifted on three checks in a row, or the first seconds after launch don't match the saved Baseline. Unturtle offers a Re-baseline.
+The background shifted to the same place on three checks in a row, or after launch the user hasn't matched the saved Baseline for 5 seconds within 30 seconds of being seen. Unturtle offers a Re-baseline.
 _Avoid_: lid angle (it is one cause, not the term)
 
 **Good moment**:

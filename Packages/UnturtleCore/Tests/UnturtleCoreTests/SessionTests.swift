@@ -150,7 +150,7 @@ import UnturtleReplay
 
         var moved = Rig(Rig.config(saved: saved))
         _ = moved.perform(.consent)
-        do { let ok = moved.run(6, me.with { $0.shY = 0.95; $0.x = 0.7 }).has(.scenePrompt(.looksDifferent)); #expect(ok) }
+        do { let ok = moved.run(33, me.with { $0.shY = 0.95; $0.x = 0.7 }).has(.scenePrompt(.looksDifferent)); #expect(ok) }
     }
 
     @Test func someoneNearHoldsPromptsUnlessTurnedOff() {

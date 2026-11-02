@@ -381,7 +381,7 @@ public struct Session: Sendable {
             hasReference = true
             fx.append(.backgroundReference)
         case .different?:
-            policy.note(sim, "You or the camera look different from last time \u{2192} offer a re-baseline.", hi: true)
+            policy.note(sim, "You or the camera have looked different from last time for \(Int(SceneCheck.launchPatience)) seconds \u{2192} offer a re-baseline.", hi: true)
             fx += clearPrompts() + [.scenePrompt(.looksDifferent)]
         case nil: break
         }

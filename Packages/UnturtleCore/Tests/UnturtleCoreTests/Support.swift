@@ -81,7 +81,7 @@ struct Rig {
                 nextFrame += 0.1
             }
             var checks: [BackgroundCheck] = []
-            if t >= nextCheck { checks.append(BackgroundCheck(t: t, shift: shift)); nextCheck += 5 }
+            if t >= nextCheck { checks.append(.synthetic(t: t, shift: shift)); nextCheck += 5 }
             fx += s.tick(frames: frames, background: checks, dtReal: 1.0 / 30)
             t += 1.0 / 30
         }

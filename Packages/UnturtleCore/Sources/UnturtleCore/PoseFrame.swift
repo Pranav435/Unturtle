@@ -42,14 +42,23 @@ public struct PoseFrame: Sendable, Equatable {
     }
 }
 
-/// One camera-moved check (ADR 0006): how far the background shifted since the reference.
+/// One camera-moved check (ADR 0006): where the background lines up best with the reference,
+/// people masked out, and how well. Correlations are zero-mean normalised, −1…1.
 public struct BackgroundCheck: Sendable, Equatable {
     /// Host time in seconds.
     public var t: Double
-    /// Translation magnitude as a fraction of the frame width.
-    public var shift: Double
+    /// Translation of the best match, as fractions of the frame width (x right, y down).
+    public var dx: Double
+    public var dy: Double
+    /// How well the background lines up at that translation.
+    public var match: Double
+    /// How well it lines up with no translation.
+    public var still: Double
 
-    public init(t: Double, shift: Double) {
-        self.t = t; self.shift = shift
+    public init(t: Double, dx: Double, dy: Double, match: Double, still: Double) {
+        self.t = t; self.dx = dx; self.dy = dy; self.match = match; self.still = still
     }
+
+    /// Translation magnitude as a fraction of the frame width.
+    public var shift: Double { (dx * dx + dy * dy).squareRoot() }
 }
