@@ -171,10 +171,10 @@ Settled in the Phase 4 grill (Mon 2 Nov 2026), asked as multiple-choice question
 | Get ready | 6 s, long enough to hear what a slouch is. |
 | Slouch step | Counts any frame with something to measure (a face without shoulders counts: leaning in can drop the shoulders out of the picture). |
 | Giving up | After 60 s in a row without counting. Try again restarts the same kind of calibration. "Keep my old baseline" leaves a Recalibrate or Re-baseline when there is one to go back to. No silent restart loop. |
-| Neck tilt | Read from the ear line when both ears are seen (no sign assumption), else from face roll. |
+| Neck tilt and head turn | Face roll and yaw, with signs measured on stock footage (`docs/research/stock-clips-vision.md`): turning toward your own left raises yaw (Phase 3 had it backwards, so every turn read the wrong way) and tilting toward it lowers roll. The ear line stands in when there's no face. |
 | Hands behind head | Read from the elbows (raised, wide); the wrists are usually hidden behind the head. |
-| Cross-body | The named wrist most of the way to the opposite shoulder at chest height, or the named elbow past the middle. The other wrist label also counts, but only right past the opposite shoulder (Vision may swap labels where arms cross; a hand resting on its own side never gets there). |
-| Reach overhead | Per arm: wrist above the nose, elbow near or above the nose, or the arm last seen raised and gone out of the top of the picture (for up to 15 s, until it's seen low again). |
-| Shrugs and rolls | Measured against where the shoulders rest over the last 3 s (the nose-to-shoulder gap), not the calibrated Baseline, so a sunk or leaning user can still shrug. |
+| Cross-body | Read without trusting arm labels (Vision names a crossing hand by the side of the picture it's on): the named wrist most of the way to the opposite shoulder, either wrist well past it at chest height, or the named elbow at the middle. The midline comes from the face when the arm across dims the opposite shoulder. |
+| Reach overhead | Per arm: wrist above the nose, elbow near or above the nose, or the arm last seen raised and gone out of the top of the picture (for up to 15 s, until it's seen low again). Raised arms dim the shoulders, so the shoulder line falls back to the nose's calibrated height; arm joints count from confidence 0.15. |
+| Shrugs and rolls | Measured against where the shoulders rest over the last 3 s, not the calibrated Baseline, so a sunk or leaning user can still shrug. Both the shoulders' lift and the neck shortening must show (on stock footage either alone counted reps while someone sat still). Targets are estimates: no exercise-shrug footage was found. |
 | Fix hints | Shown once the same problem has lasted 1.5 s; cleared on a match. Wrong direction says "other way". |
 | Analysis rate | 20 Hz while the Break room is open, 10 Hz otherwise. |

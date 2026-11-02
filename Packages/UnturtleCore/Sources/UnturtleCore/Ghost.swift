@@ -152,10 +152,11 @@ enum GhostLibrary {
             pose([.leftShoulder: [0.5, -0.25], .rightShoulder: [-0.5, -0.25], .leftElbow: [0.6, 0.6], .rightElbow: [-0.6, 0.6]])
         case .handsBehindHead:
             pose([.leftWrist: [0.28, -0.8], .rightWrist: [-0.28, -0.8], .leftElbow: [0.85, -0.7], .rightElbow: [-0.85, -0.7]])
+        // The hand well past the opposite shoulder, as people do it (docs/research/stock-clips-vision.md).
         case .crossBodyLeft:
-            pose([.leftWrist: [-0.62, -0.1], .leftElbow: [0.05, 0.45], .rightWrist: [0.05, 0.4], .rightElbow: [-0.55, 0.8]])
+            pose([.leftWrist: [-0.8, -0.1], .leftElbow: [0.05, 0.45], .rightWrist: [0.05, 0.4], .rightElbow: [-0.55, 0.8]])
         case .crossBodyRight:
-            pose([.rightWrist: [0.62, -0.1], .rightElbow: [-0.05, 0.45], .leftWrist: [-0.05, 0.4], .leftElbow: [0.55, 0.8]])
+            pose([.rightWrist: [0.8, -0.1], .rightElbow: [-0.05, 0.45], .leftWrist: [-0.05, 0.4], .leftElbow: [0.55, 0.8]])
         case .reachOverhead:
             pose([.leftWrist: [0.3, -1.9], .rightWrist: [-0.3, -1.9], .leftElbow: [0.55, -1.1], .rightElbow: [-0.55, -1.1]])
         case .sideBendLeft: pose(roll: 7, tilt: 14)

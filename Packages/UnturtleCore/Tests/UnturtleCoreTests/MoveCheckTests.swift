@@ -31,7 +31,7 @@ import Testing
         #expect(R.fit(.neckTiltLeft, R.render(R.neutral)).progress < 0.05)
     }
 
-    @Test func neckTiltUsesRollWhenAnEarIsHidden() {
+    @Test func neckTiltReadsRollEvenWhenTheLowerEarFades() {
         var r = R.render(R.neutral, tiltLeft: 22)
         r.landmarks[.rightEar].confidence = 0
         #expect(R.fit(.neckTiltLeft, r).matched)
@@ -111,7 +111,7 @@ import Testing
     }
 
     @Test func crossBodyIsTheNamedArmReachingPastTheOppositeShoulder() {
-        let pose = R.neutral([.leftWrist: [-0.62, -0.1], .leftElbow: [0.05, 0.45], .rightWrist: [0.05, 0.4], .rightElbow: [-0.55, 0.8]])
+        let pose = R.neutral([.leftWrist: [-0.8, -0.1], .leftElbow: [0.05, 0.45], .rightWrist: [0.05, 0.4], .rightElbow: [-0.55, 0.8]])
         let r = R.render(pose)
         let f = R.fit(.crossBodyLeft, r)
         #expect(f.matched)
@@ -125,14 +125,28 @@ import Testing
 
     @Test func theOtherHandRestingOnItsOwnSideIsNotTheReach() {
         // Right hand up at chest height on the right, left arm still: not a left cross-body reach.
-        let pose = R.neutral([.rightWrist: [-0.4, 0.3]])
-        #expect(!R.fit(.crossBodyLeft, R.render(pose)).matched)
+        #expect(!R.fit(.crossBodyLeft, R.render(R.neutral([.rightWrist: [-0.4, 0.3]]))).matched)
+        // Just outside its own shoulder and low, as measured (1.2 half-widths, below the chest): still no.
+        #expect(!R.fit(.crossBodyLeft, R.render(R.neutral([.rightWrist: [-0.6, 0.9]]))).matched)
+    }
+
+    @Test func crossBodyHoldsWhenTheArmAcrossDimsTheOppositeShoulder() {
+        // Measured: the arm across drops that shoulder's confidence to about 0.22.
+        let pose = R.neutral([.leftWrist: [-0.8, -0.1], .leftElbow: [0.05, 0.45], .rightWrist: [0.05, 0.4]])
+        let r = dimmed(R.render(pose), [.rightShoulder: 0.2])
+        #expect(r.geometry.shY == nil)
+        #expect(R.fit(.crossBodyLeft, r).matched)
+        #expect(!R.fit(.crossBodyRight, r).matched)
     }
 
     @Test func crossBodyTakesEitherWristLabelWhereArmsCross() {
-        // Vision calls the crossing wrist "right": the left arm's reach still counts.
-        let swapped = R.neutral([.rightWrist: [-0.62, -0.1], .leftWrist: [0.05, 0.4], .leftElbow: [0.35, 0.6]])
+        // Vision calls the crossing wrist "right": the left arm's reach still counts…
+        let swapped = R.neutral([.rightWrist: [-0.8, -0.1], .leftWrist: [0.05, 0.4], .leftElbow: [0.35, 0.6]])
         #expect(R.fit(.crossBodyLeft, R.render(swapped)).matched)
+        // …and both labels on the crossing hand do too.
+        let both = R.neutral([.rightWrist: [-0.8, -0.1], .leftWrist: [-0.8, -0.1], .leftElbow: [0.35, 0.6]])
+        #expect(R.fit(.crossBodyLeft, R.render(both)).matched)
+        #expect(!R.fit(.crossBodyRight, R.render(both)).matched)
     }
 
     @Test func crossBodyCountsTheElbowWhenTheWristIsHidden() {
@@ -156,6 +170,34 @@ import Testing
         // One arm up only: "both arms".
         #expect(R.fit(.reachOverhead, R.render(one)).hint == .bothArms)
         #expect(R.fit(.reachOverhead, R.render(R.neutral)).hint == .armsHigher)
+    }
+
+    /// `r` with some joints at other confidences, read again.
+    private func dimmed(_ r: R.Rendered, _ conf: [R.J: Double]) -> R.Rendered {
+        var r = r
+        for (j, c) in conf { r.landmarks[j].confidence = c }
+        var reader = GeometryReader()
+        r.geometry = reader.read(r.landmarks, face: r.face, aspect: R.aspect, dt: 1)
+        return r
+    }
+
+    @Test func overheadStillCountsWhenRaisedArmsDimTheShoulders() {
+        // Measured on stock clips: arms up drops shoulder confidence to 0.1–0.33 and raised elbows to 0.15–0.3.
+        let up = R.neutral([.leftWrist: [0.3, -1.9], .rightWrist: [-0.3, -1.9], .leftElbow: [0.55, -1.1], .rightElbow: [-0.55, -1.1]])
+        let r = dimmed(R.render(up), [.leftShoulder: 0.2, .rightShoulder: 0.2, .leftWrist: 0, .rightWrist: 0, .leftElbow: 0.25, .rightElbow: 0.25])
+        #expect(r.geometry.shY == nil)
+        #expect(R.fit(.reachOverhead, r).matched)
+        // Elbows down at that confidence: no.
+        let down = dimmed(R.render(R.neutral), [.leftShoulder: 0.2, .rightShoulder: 0.2, .leftElbow: 0.25, .rightElbow: 0.25])
+        #expect(!R.fit(.reachOverhead, down).matched)
+    }
+
+    @Test func handsBehindHeadStillCountsWithDimShoulders() {
+        let pose = R.neutral([.leftElbow: [0.85, -0.7], .rightElbow: [-0.85, -0.7]])
+        let r = dimmed(R.render(pose), [.leftShoulder: 0.2, .rightShoulder: 0.2, .leftWrist: 0, .rightWrist: 0])
+        #expect(R.fit(.handsBehindHead, r).matched)
+        let tucked = dimmed(R.render(R.neutral([.leftElbow: [0.3, -0.7], .rightElbow: [-0.3, -0.7]])), [.leftShoulder: 0.2, .rightShoulder: 0.2])
+        #expect(R.fit(.handsBehindHead, tucked).hint == .elbowsWider)
     }
 
     @Test func armsThatWentUpOutOfThePictureStillCount() {

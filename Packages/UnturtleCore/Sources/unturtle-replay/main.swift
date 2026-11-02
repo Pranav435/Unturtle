@@ -6,6 +6,7 @@ import UnturtleReplay
 
 // unturtle-replay                 the synthetic suite
 // unturtle-replay --clip <mp4>    the suite, then the stock clip through Vision and a real Session
+// unturtle-replay --moves <dir>   the suite, then the Break room's move checks on stretching clips (MoveClips.swift)
 //
 // Prints, per scene: slouches caught, median seconds to the first prompt, prompts while sitting
 // fine (and per hour), and what the scene was there to check.
@@ -159,6 +160,9 @@ var ok = printSuite()
 let args = CommandLine.arguments
 if let i = args.firstIndex(of: "--clip"), i + 1 < args.count {
     do { ok = try runClip(URL(fileURLWithPath: args[i + 1])) && ok } catch { print("clip: \(error.localizedDescription)"); ok = false }
+}
+if let i = args.firstIndex(of: "--moves"), i + 1 < args.count {
+    ok = MoveClips.run(URL(fileURLWithPath: args[i + 1])) && ok
 }
 print(ok ? "REPLAY pass" : "REPLAY FAIL")
 exit(ok ? 0 : 1)

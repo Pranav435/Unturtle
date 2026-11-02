@@ -56,29 +56,33 @@ public struct MoveContext: Sendable, Equatable {
 }
 
 public enum MoveCheck {
-    /// ASSUMPTION (not yet confirmed on a camera): Vision reports `roll` positive for a
-    /// counter-clockwise tilt in the unmirrored image, which is a tilt toward the user's RIGHT.
-    /// So tilting toward the user's left gives a negative roll: sign −1. Used only when both
-    /// ears aren't seen; the ear line needs no assumption.
+    /// Measured (docs/research/stock-clips-vision.md, 709 frames, 5 clips): roll falls when the
+    /// larger-x ear drops, i.e. tilting toward the user's own left gives a negative roll.
     public static let rollSignLeft = -1.0
-    /// ASSUMPTION: turning the head toward the user's left lowers Vision's `yaw`: sign −1.
-    public static let yawSignLeft = -1.0
+    /// Measured (same, 321 frames): yaw rises as the nose moves to larger x, i.e. turning toward
+    /// the user's own left gives a positive yaw. (Phase 3 assumed −1, which read every turn backwards.)
+    public static let yawSignLeft = 1.0
     /// Derived from the unmirrored layout (left shoulder at larger x): `Geometry.tilt` is
     /// positive when the user's left shoulder is the lower one. The ear line follows the same rule.
     public static let tiltSignLeft = 1.0
 
     /// A move matches at this fraction of its full target.
     public static let lenient = 0.7
+    /// Arm joints count from this confidence. Lower than `Gates.vision.joint`: a raised elbow near the
+    /// top of the picture comes in at 0.15–0.3, and a missing joint is exactly 0.
+    static let armGate = 0.15
 
     // Full targets (what the Ghost shows). Degrees, or face heights.
     static let tiltDegrees = 15.0
     static let turnDegrees = 30.0
     static let sideBendDegrees = 10.0
-    static let shrugRise = 0.22
-    static let rollRise = 0.15
+    /// A full shrug lifts the shoulders about 0.2–0.3 face heights (an estimate: no exercise-shrug
+    /// footage was found; gesture shrugs reach 0.08–0.19). Still-frame noise is 0.01–0.025.
+    static let shrugRise = 0.2
+    static let rollRise = 0.13
     /// Reps count once the shoulders are back within this of rest.
-    static let shrugRelease = 0.06
-    static let rollRelease = 0.05
+    static let shrugRelease = 0.05
+    static let rollRelease = 0.04
     /// Overhead: wrists above the nose.
     static let overheadWrist = 0.5
     /// Overhead: an elbow this far below the nose, or higher, is a raised arm.
@@ -87,9 +91,15 @@ public enum MoveCheck {
     static let behindHeadElbowRise = 0.7
     /// Hands behind head: elbows out from the midline, in half shoulder widths (1 = over the shoulder).
     static let behindHeadElbowOut = 1.2
-    /// Cross-body: a wrist at the opposite shoulder (1) or the elbow past the middle (0.6), of the way across.
-    static let crossWrist = 1.0
-    static let crossElbow = 0.6
+    /// Cross-body, in half shoulder widths across the midline (−1 the arm's own shoulder, 1 the
+    /// opposite one): the named wrist 70% of the way from its shoulder to the opposite one; the other
+    /// wrist label (Vision names a crossing hand by the side it's on) past the opposite shoulder at
+    /// chest height, where a hand resting on its own side doesn't get (measured: the crossing hand
+    /// reaches 3.2–3.3; a resting one 1.2, below the chest); or, without the named wrist, the named
+    /// elbow at the middle (labels follow the side of the picture, and at rest it sits at −1.2).
+    static let crossNamed = 0.4
+    static let crossOther = 1.4
+    static let crossElbow = -0.2
     static let stoodRise = 0.08
 
     public static func fit(_ id: MoveID, g: Geometry?, lm: Landmarks?, base: Baseline, stood: Bool, away: Bool,
@@ -108,10 +118,10 @@ public enum MoveCheck {
         case .shoulderRolls: return reps(g: g, s: s, base: base, c: c, target: rollRise, release: rollRelease)
         case .sideBendLeft: return sideBend(g: g, base: base, left: true)
         case .sideBendRight: return sideBend(g: g, base: base, left: false)
-        case .handsBehindHead: return lm.map { handsBehindHead(g: g, s: s, lm: $0) } ?? none
-        case .crossBodyLeft: return lm.map { crossBody(g: g, s: s, lm: $0, left: true) } ?? none
-        case .crossBodyRight: return lm.map { crossBody(g: g, s: s, lm: $0, left: false) } ?? none
-        case .reachOverhead: return lm.map { reachOverhead(g: g, s: s, lm: $0, c: c) } ?? none
+        case .handsBehindHead: return lm.map { handsBehindHead(g: g, s: s, lm: $0, base: base) } ?? none
+        case .crossBodyLeft: return lm.map { crossBody(g: g, s: s, lm: $0, base: base, left: true) } ?? none
+        case .crossBodyRight: return lm.map { crossBody(g: g, s: s, lm: $0, base: base, left: false) } ?? none
+        case .reachOverhead: return lm.map { reachOverhead(g: g, s: s, lm: $0, base: base, c: c) } ?? none
         case .standUp, .standAndReach: return none
         }
     }
@@ -133,13 +143,15 @@ public enum MoveCheck {
     private static func neckTilt(g: Geometry, lm: Landmarks?, base: Baseline, left: Bool) -> MoveFit {
         let side = left ? 1.0 : -1.0
         let head: Set<Landmarks.Joint> = [.nose, .leftEar, .rightEar]
-        // The ear line, measured like the shoulder line and against the calibrated shoulder line.
-        if let lm, let tilt = earTilt(lm, aspect: g.aspect) {
-            return oneSided((tilt - base.refs.tilt) * tiltSignLeft * side, target: tiltDegrees, on: head,
-                            further: .tiltFurther, otherWay: .tiltOtherWay)
-        }
+        // Face roll first: continuous and steady. On a big tilt the lower ear fades (0.05–0.23
+        // confidence) and the ear line reads only about 0.65× the tilt.
         if let roll = g.roll {
             return oneSided((roll - (base.refs.roll ?? 0)) * rollSignLeft * side, target: tiltDegrees, on: head,
+                            further: .tiltFurther, otherWay: .tiltOtherWay)
+        }
+        // No face: the ear line, measured like the shoulder line and against the calibrated shoulder line.
+        if let lm, let tilt = earTilt(lm, aspect: g.aspect) {
+            return oneSided((tilt - base.refs.tilt) * tiltSignLeft * side, target: tiltDegrees, on: head,
                             further: .tiltFurther, otherWay: .tiltOtherWay)
         }
         return none
@@ -174,12 +186,11 @@ public enum MoveCheck {
 
     private static func reps(g: Geometry, s: Double, base: Baseline, c: MoveContext, target: Double, release: Double) -> MoveFit {
         guard let shY = g.shY else { return none }
-        let rise: Double
-        if let gap = neckGap(g, s), let rest = c.restGap {
-            rise = rest - gap
-        } else {
-            rise = ((c.restShY ?? base.refs.shY) - shY) / s
-        }
+        // Both the shoulders' own lift and the neck shortening, whichever shows less: leaning back
+        // lifts the shoulders without shortening the neck, and looking down shortens the neck without
+        // lifting them. On stock footage either signal alone counted reps while someone sat still.
+        var rise = ((c.restShY ?? base.refs.shY) - shY) / s
+        if let gap = neckGap(g, s), let rest = c.restGap { rise = min(rise, rest - gap) }
         let need = lenient * target
         let up = rise >= need
         return MoveFit(matched: up, progress: clamp(rise / need), onTarget: up ? [.leftShoulder, .rightShoulder] : [],
@@ -194,9 +205,29 @@ public enum MoveCheck {
 
     // MARK: Arms
 
-    static func seen(_ lm: Landmarks, _ j: Landmarks.Joint) -> Landmarks.Point? {
+    static func seen(_ lm: Landmarks, _ j: Landmarks.Joint, gate: Double = Gates.vision.joint) -> Landmarks.Point? {
         let p = lm[j]
-        return p.confidence >= Gates.vision.joint ? p : nil
+        return p.confidence >= gate ? p : nil
+    }
+
+    /// An elbow or wrist, at the lower arm gate.
+    static func arm(_ lm: Landmarks, _ j: Landmarks.Joint) -> Landmarks.Point? { seen(lm, j, gate: armGate) }
+
+    /// The shoulder line's height. With arms raised or across Vision's shoulder confidence drops to
+    /// 0.1–0.33, so without it: the nose's calibrated height above the shoulders, at today's scale.
+    static func shoulderLine(_ g: Geometry, _ s: Double, _ base: Baseline) -> Double? {
+        g.shY ?? g.noseY.map { $0 + (base.refs.headNose ?? 1.15) * s }
+    }
+
+    /// The body's midline and half the shoulder width, in image x. From both shoulders when they're
+    /// clear; otherwise (an arm across or raised dims one, which also drifts toward the arm) from the
+    /// face and the Baseline's proportions.
+    static func midline(_ g: Geometry, _ s: Double, _ lm: Landmarks, _ base: Baseline) -> (mid: Double, half: Double)? {
+        if let ls = seen(lm, .leftShoulder), let rs = seen(lm, .rightShoulder), abs(ls.x - rs.x) > 0.01 {
+            return ((ls.x + rs.x) / 2, abs(ls.x - rs.x) / 2)
+        }
+        guard let fx = g.faceX.map({ $0 / g.aspect }) ?? seen(lm, .nose)?.x else { return nil }
+        return (fx, s / (base.faceRatio ?? 0.57) / 2 / g.aspect)
     }
 
     /// Ear height, else nose height.
@@ -204,45 +235,48 @@ public enum MoveCheck {
         g.earY[.both] ?? g.earY.values.first ?? g.noseY
     }
 
-    /// Wrists are usually hidden behind the head, so this reads the elbows: raised and wide.
-    private static func handsBehindHead(g: Geometry, s: Double, lm: Landmarks) -> MoveFit {
-        guard let shY = g.shY, let ls = seen(lm, .leftShoulder), let rs = seen(lm, .rightShoulder) else { return none }
-        let mid = (ls.x + rs.x) / 2, half = abs(ls.x - rs.x) / 2
-        guard half > 0.005 else { return none }
-        var rise = 1.0, out = 1.0
+    /// Wrists are usually hidden behind the head, so this reads the elbows: raised and wide. One
+    /// elbow is often too dim to see (measured: 37–41% of frames); the other then speaks for both.
+    private static func handsBehindHead(g: Geometry, s: Double, lm: Landmarks, base: Baseline) -> MoveFit {
+        guard let shY = shoulderLine(g, s, base), let (mid, half) = midline(g, s, lm, base), half > 0.005 else { return none }
+        var rise = 1.0, out = 1.0, elbows = 0
         for (e, dir) in [(Landmarks.Joint.leftElbow, 1.0), (.rightElbow, -1.0)] {
-            guard let p = seen(lm, e) else { rise = 0; out = 0; continue }
+            guard let p = arm(lm, e) else { continue }
+            elbows += 1
             rise = min(rise, clamp((shY - p.y) / s / (lenient * behindHeadElbowRise)))
             out = min(out, clamp((p.x - mid) * dir / half / (lenient * behindHeadElbowOut)))
         }
+        if elbows == 0 { rise = 0; out = 0 }
         let p = min(rise, out), ok = p >= 1
         return MoveFit(matched: ok, progress: p, onTarget: ok ? [.leftElbow, .rightElbow] : [],
                        hint: ok ? nil : rise <= out ? .elbowsUp : .elbowsWider)
     }
 
-    /// The named arm across the chest: its wrist most of the way to the opposite shoulder at chest
-    /// height, or the named elbow past the middle. Vision may swap the wrist labels where arms
-    /// cross, so the other wrist counts too, but only right past the opposite shoulder: resting
-    /// on its own side, it never gets there.
-    private static func crossBody(g: Geometry, s: Double, lm: Landmarks, left: Bool) -> MoveFit {
+    /// The named arm across the chest, read without trusting arm labels: Vision names a crossing hand
+    /// by the side of the picture it's on (measured: right in only 28–36% of frames), and the arm
+    /// across dims the opposite shoulder, so the midline comes from `midline`.
+    private static func crossBody(g: Geometry, s: Double, lm: Landmarks, base: Baseline, left: Bool) -> MoveFit {
         let elbowJ: Landmarks.Joint = left ? .leftElbow : .rightElbow
         let wristJ: Landmarks.Joint = left ? .leftWrist : .rightWrist
-        guard let own = seen(lm, left ? .leftShoulder : .rightShoulder), let opp = seen(lm, left ? .rightShoulder : .leftShoulder),
-              let shY = g.shY else { return none }
-        let span = own.x - opp.x
-        guard abs(span) > 0.01 else { return none }
-        func travel(_ p: Landmarks.Point) -> Double { (own.x - p.x) / span }
-        let top = (headY(g) ?? shY - s) - 0.3 * s, bottom = shY + 1.2 * s
+        guard let shY = shoulderLine(g, s, base), let (mid, half) = midline(g, s, lm, base), half > 0.005 else { return none }
+        let dir = left ? 1.0 : -1.0
+        /// Half shoulder widths toward the opposite side: −1 at the arm's own shoulder, 1 at the other.
+        func across(_ p: Landmarks.Point) -> Double { (mid - p.x) * dir / half }
+        let top = (headY(g) ?? shY - s) - 0.3 * s, chest = shY + 0.8 * s, bottom = shY + 1.2 * s
         var wrist = 0.0, low = 0.0
         for w in [Landmarks.Joint.leftWrist, .rightWrist] {
-            guard let p = seen(lm, w) else { continue }
-            let named = w == wristJ
-            let v = named ? clamp(travel(p) / (lenient * crossWrist)) : travel(p) >= crossWrist ? 1 : 0
-            if p.y >= top && p.y <= bottom { wrist = max(wrist, v) } else if p.y > bottom && named { low = max(low, v) }
+            guard let p = arm(lm, w) else { continue }
+            let a = across(p)
+            if w == wristJ {
+                let v = clamp((a + 1) / (crossNamed + 1))
+                if p.y >= top && p.y <= bottom { wrist = max(wrist, v) } else if p.y > bottom { low = max(low, v) }
+            } else if a >= crossOther && p.y >= top && p.y <= chest {
+                wrist = 1
+            }
         }
         var elbow = 0.0
-        if let e = seen(lm, elbowJ), e.y >= shY - 0.5 * s, e.y <= shY + 1.5 * s {
-            elbow = clamp(travel(e) / (lenient * crossElbow))
+        if arm(lm, wristJ) == nil, let e = arm(lm, elbowJ), e.y >= shY - 0.5 * s, e.y <= shY + 1.5 * s {
+            elbow = clamp((across(e) + 1) / (crossElbow + 1))
         }
         let p = max(wrist, elbow), ok = p >= 1
         let hint: MoveHint? = ok ? nil : low >= 1 && low > p ? .armToChest : .armAcross
@@ -251,23 +285,23 @@ public enum MoveCheck {
 
     /// Both arms raised. A laptop camera loses raised hands off the top, so an arm counts by its
     /// wrist above the nose, its elbow near or above the nose, or by having gone up out of the picture.
-    private static func reachOverhead(g: Geometry, s: Double, lm: Landmarks, c: MoveContext) -> MoveFit {
-        guard let shY = g.shY, let nose = g.noseY ?? headY(g) else { return none }
+    private static func reachOverhead(g: Geometry, s: Double, lm: Landmarks, base: Baseline, c: MoveContext) -> MoveFit {
+        guard let nose = g.noseY ?? headY(g), let shY = shoulderLine(g, s, base) else { return none }
         let elbowNeed = max(0.4, (shY - nose) / s - overheadElbowBelowNose)
         var arms: [Double] = []
         var on: Set<Landmarks.Joint> = []
         for (w, e, out) in [(Landmarks.Joint.leftWrist, Landmarks.Joint.leftElbow, c.leftUpOut), (.rightWrist, .rightElbow, c.rightUpOut)] {
             var p = 0.0
-            if let pw = seen(lm, w) {
+            if let pw = arm(lm, w) {
                 p = max(p, clamp((nose - pw.y) / s / (lenient * overheadWrist)))
                 if p >= 1 { on.insert(w) }
             }
-            if let pe = seen(lm, e) {
+            if let pe = arm(lm, e) {
                 let v = clamp((shY - pe.y) / s / elbowNeed)
                 if v >= 1 { on.insert(e) }
                 p = max(p, v)
             }
-            if out && seen(lm, w) == nil && seen(lm, e) == nil { p = 1 }
+            if out && arm(lm, w) == nil && arm(lm, e) == nil { p = 1 }
             arms.append(p)
         }
         let p = arms.min() ?? 0, ok = p >= 1
@@ -292,11 +326,15 @@ public struct MoveJudge: Sendable, Equatable {
     public static let restWindow = 3.0
     /// An arm that went up out of the picture counts as raised for this long unless seen again.
     public static let upOutFor = 15.0
+    /// The shoulders unseen this long and the resting level starts over: whoever comes back may sit
+    /// differently, and comparing across the gap counts phantom reps.
+    public static let restGap = 0.5
 
     private struct Rest: Sendable, Equatable { var t: Double; var gap: Double?; var shY: Double }
     private struct Arm: Sendable, Equatable { var high = false; var seenAt = -Double.infinity }
 
     private var t = 0.0
+    private var shouldersAt = -Double.infinity
     private var recent: [Rest] = []
     private var arms = [Arm(), Arm()]
 
@@ -307,14 +345,18 @@ public struct MoveJudge: Sendable, Equatable {
     public mutating func fit(g: Geometry?, lm: Landmarks?, base: Baseline, stood: Bool, away: Bool, dtSim: Double) -> MoveFit {
         t += dtSim
         var c = MoveContext()
-        if let g, let shY = g.shY, let s = base.scale(g), s > 0 {
-            recent.append(Rest(t: t, gap: MoveCheck.neckGap(g, s), shY: shY))
-            recent.removeAll { t - $0.t > Self.restWindow }
-            c.restGap = recent.compactMap(\.gap).max()
-            c.restShY = recent.map(\.shY).max()
-            if let lm {
+        if let g, let s = base.scale(g), s > 0 {
+            if let shY = g.shY {
+                if t - shouldersAt > Self.restGap { recent.removeAll() }
+                shouldersAt = t
+                recent.append(Rest(t: t, gap: MoveCheck.neckGap(g, s), shY: shY))
+                recent.removeAll { t - $0.t > Self.restWindow }
+                c.restGap = recent.compactMap(\.gap).max()
+                c.restShY = recent.map(\.shY).max()
+            }
+            if let lm, let shY = MoveCheck.shoulderLine(g, s, base) {
                 for (i, js) in [[Landmarks.Joint.leftWrist, .leftElbow], [.rightWrist, .rightElbow]].enumerated() {
-                    guard let top = js.compactMap({ MoveCheck.seen(lm, $0)?.y }).min() else { continue }
+                    guard let top = js.compactMap({ MoveCheck.arm(lm, $0)?.y }).min() else { continue }
                     arms[i].high = top < shY - 0.5 * s || top < 0.12
                     arms[i].seenAt = t
                 }

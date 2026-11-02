@@ -94,7 +94,7 @@ Nothing from the cut list was cut. Not included, by choice or constraint:
 ## Known issues
 
 - Run the autopilot hands-off: the Break room takes key focus by design, so a stray Space or Return acts in it.
-- Move checks have not been tuned on a real person. Phase 4 fixed them from the code, synthetic tests and stock footage (the user chose not to be recorded). Neck tilts read the ear line, which needs no sign assumption; head turns still rely on the Vision yaw sign in `MoveCheck.swift` (`yawSignLeft`), and neck tilts fall back to `rollSignLeft` when an ear is hidden. If a head turn reads the wrong side ("Other way" while you're doing it right), flip the constant. The stock clip never stretches, so in Demo mode seated moves time out after 30 s.
+- Move checks have not been tuned on a real person. Phase 4 fixed them from the code, synthetic tests and Vision output from six free stock clips (the user chose not to be recorded): `unturtle-replay --moves` passes all 44 labelled spans. Those clips settled the roll and yaw signs (Phase 3 read every head turn backwards). No clip had exercise shrugs, so the shrug and roll targets are estimates. The demo clip never stretches, so in Demo mode seated moves time out after 30 s.
 - Prompt panels appear and disappear instantly. The spec's 200 ms fade + 8 pt slide was removed after window animations, interrupted by re-fits, left panels half-transparent or never hidden.
 - Thresholds are starting points from synthetic scenes and one stock clip, not from recorded sessions with real users (DECISIONS 20). Calibration's slouch step is what fits them to you.
 - "Someone else in your seat" compares face-to-shoulder proportions, ±25%. Two people of similar build look like one user.
