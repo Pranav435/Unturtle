@@ -63,4 +63,22 @@ enum MoveRig {
     static func neutral(_ edits: [J: SIMD2<Double>]) -> [J: SIMD2<Double>] {
         neutral.merging(edits) { $1 }
     }
+
+    /// `joints` with the head tilted toward the user's left by `roll` degrees: the ears move, and so does the face's roll.
+    static func tilted(_ roll: Double, _ joints: [J: SIMD2<Double>] = neutral) -> Rendered {
+        var j = joints
+        GhostLibrary.head(&j, roll: roll, yaw: 0)
+        return render(j, tiltLeft: roll)
+    }
+
+    /// A judge that has watched `rest` for `seconds` at 10 Hz.
+    static func judge(_ id: MoveID, watching rest: Rendered?, for seconds: Double = 3) -> MoveJudge {
+        var j = MoveJudge(id)
+        for _ in 0..<Int(seconds * 10) { _ = j.fit(g: rest?.geometry, lm: rest?.landmarks, base: base, stood: false, away: false, dtSim: 0.1) }
+        return j
+    }
+
+    static func fit(_ j: inout MoveJudge, _ r: Rendered?) -> MoveFit {
+        j.fit(g: r?.geometry, lm: r?.landmarks, base: base, stood: false, away: false, dtSim: 0.1)
+    }
 }

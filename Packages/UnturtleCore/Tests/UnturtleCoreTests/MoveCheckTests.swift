@@ -13,22 +13,32 @@ import Testing
     }
 
     @Test func neckTiltFollowsTheUsersSide() {
-        let left = R.render(R.neutral, tiltLeft: 22)
+        let left = R.tilted(22)
         #expect(R.fit(.neckTiltLeft, left).matched)
         #expect(!R.fit(.neckTiltRight, left).matched)
-        let right = R.render(R.neutral, tiltLeft: -22)
+        #expect(R.fit(.neckTiltRight, left).hint == .tiltOtherWay)
+        let right = R.tilted(-22)
         #expect(R.fit(.neckTiltRight, right).matched)
         #expect(!R.fit(.neckTiltLeft, right).matched)
     }
 
-    @Test func neckTiltProgressGrowsTowardTheThreshold() {
-        let half = R.fit(.neckTiltLeft, R.render(R.neutral, tiltLeft: 7.5))
-        #expect(!half.matched)
-        #expect(abs(half.progress - 0.5) < 0.05)
+    @Test func neckTiltIsLenient() {
+        // 70% of the 15° target matches; less says "further".
+        #expect(R.fit(.neckTiltLeft, R.tilted(11)).matched)
+        let part = R.fit(.neckTiltLeft, R.tilted(7.5))
+        #expect(!part.matched && part.hint == .tiltFurther)
+        #expect(abs(part.progress - 7.5 / 10.5) < 0.05)
         #expect(R.fit(.neckTiltLeft, R.render(R.neutral)).progress < 0.05)
     }
 
-    @Test func neckTiltFallsBackToEarHeightWithoutRoll() {
+    @Test func neckTiltUsesRollWhenAnEarIsHidden() {
+        var r = R.render(R.neutral, tiltLeft: 22)
+        r.landmarks[.rightEar].confidence = 0
+        #expect(R.fit(.neckTiltLeft, r).matched)
+        #expect(!R.fit(.neckTiltRight, r).matched)
+    }
+
+    @Test func theEarLineNeedsNoRoll() {
         var r = R.render(R.neutral([.leftEar: [0.3, -0.62], .rightEar: [-0.3, -0.95]]))
         r.face.roll = nil
         var reader = GeometryReader()
@@ -37,9 +47,11 @@ import Testing
         #expect(!R.fit(.neckTiltRight, r).matched)
     }
 
-    @Test func headTurnNeedsThirtyDegreesFromBaselineYaw() {
+    @Test func headTurnMatchesAtSeventyPercentOfThirtyDegreesFromBaselineYaw() {
         #expect(R.fit(.headTurnLeft, R.render(R.neutral, turnLeft: 35)).matched)
         #expect(!R.fit(.headTurnRight, R.render(R.neutral, turnLeft: 35)).matched)
+        #expect(R.fit(.headTurnRight, R.render(R.neutral, turnLeft: 35)).hint == .turnOtherWay)
+        #expect(R.fit(.headTurnLeft, R.render(R.neutral, turnLeft: 22)).matched)
         #expect(!R.fit(.headTurnLeft, R.render(R.neutral, turnLeft: 20)).matched)
         #expect(R.fit(.headTurnRight, R.render(R.neutral, turnLeft: -35)).matched)
     }
@@ -48,26 +60,54 @@ import Testing
         // Shoulders up 0.25 shoulder widths = 0.44 face heights.
         let up = R.render(R.neutral([.leftShoulder: [0.5, -0.25], .rightShoulder: [-0.5, -0.25]]))
         let f = R.fit(.shoulderShrugs, up)
-        #expect(f.matched && !f.released)
+        #expect(f.matched && !f.released && f.hint == .shouldersDown)
         #expect(R.fit(.shoulderRolls, up).matched)
         let rest = R.fit(.shoulderShrugs, R.render(R.neutral))
-        #expect(!rest.matched && rest.released)
-        // A small lift is neither up nor back.
-        let mid = R.fit(.shoulderShrugs, R.render(R.neutral([.leftShoulder: [0.5, -0.13], .rightShoulder: [-0.5, -0.13]])))
+        #expect(!rest.matched && rest.released && rest.hint == .shouldersHigher)
+        // A small lift (0.09 face heights) is neither up nor back.
+        let mid = R.fit(.shoulderShrugs, R.render(R.neutral([.leftShoulder: [0.5, -0.05], .rightShoulder: [-0.5, -0.05]])))
         #expect(!mid.matched && !mid.released)
     }
 
-    @Test func handsBehindHeadNeedsWristsAtEarHeightAndElbowsWide() {
+    @Test func aRollNeedsLessLiftThanAShrug() {
+        // 0.13 face heights: past a roll's 0.105, short of a shrug's 0.154.
+        let lift = R.render(R.neutral([.leftShoulder: [0.5, -0.075], .rightShoulder: [-0.5, -0.075]]))
+        #expect(R.fit(.shoulderRolls, lift).matched)
+        #expect(!R.fit(.shoulderShrugs, lift).matched)
+    }
+
+    @Test func repsCompareWithWhereTheShouldersRestNowNotTheBaseline() {
+        // Sunk 0.15 shoulder widths in the chair (head and shoulders lower together).
+        func sunk(_ lift: Double) -> R.Rendered {
+            var j = R.neutral.mapValues { $0 + SIMD2(0, 0.15) }
+            j[.leftShoulder]!.y -= lift; j[.rightShoulder]!.y -= lift
+            return R.render(j)
+        }
+        // Against the Baseline a shrug from there barely registers…
+        #expect(!R.fit(.shoulderShrugs, sunk(0.2)).matched)
+        // …against the shoulders' resting level it does.
+        var j = R.judge(.shoulderShrugs, watching: sunk(0))
+        #expect(R.fit(&j, sunk(0.2)).matched)
+        #expect(R.fit(&j, sunk(0)).released)
+    }
+
+    @Test func handsBehindHeadReadsRaisedWideElbows() {
         let pose = R.neutral([.leftWrist: [0.28, -0.8], .rightWrist: [-0.28, -0.8], .leftElbow: [0.85, -0.7], .rightElbow: [-0.85, -0.7]])
         let f = R.fit(.handsBehindHead, R.render(pose))
         #expect(f.matched)
-        #expect(f.onTarget.isSuperset(of: [.leftWrist, .rightWrist]))
-        // Elbows tucked in front of the shoulders: no.
+        #expect(f.onTarget.isSuperset(of: [.leftElbow, .rightElbow]))
+        // The wrists hidden behind the head, as the camera usually has it: still yes.
+        var hidden = pose
+        hidden[.leftWrist] = nil; hidden[.rightWrist] = nil
+        #expect(R.fit(.handsBehindHead, R.render(hidden)).matched)
+        // Elbows tucked in front of the shoulders: no, open them.
         let tucked = R.neutral([.leftWrist: [0.28, -0.8], .rightWrist: [-0.28, -0.8], .leftElbow: [0.3, -0.3], .rightElbow: [-0.3, -0.3]])
-        #expect(!R.fit(.handsBehindHead, R.render(tucked)).matched)
-        // Wrists only up at the shoulders: no.
+        let t = R.fit(.handsBehindHead, R.render(tucked))
+        #expect(!t.matched && t.hint == .elbowsWider)
+        // Elbows only at shoulder height: no, raise them.
         let low = R.neutral([.leftWrist: [0.28, -0.1], .rightWrist: [-0.28, -0.1], .leftElbow: [0.85, -0.1], .rightElbow: [-0.85, -0.1]])
-        #expect(!R.fit(.handsBehindHead, R.render(low)).matched)
+        let l = R.fit(.handsBehindHead, R.render(low))
+        #expect(!l.matched && l.hint == .elbowsUp)
     }
 
     @Test func crossBodyIsTheNamedArmReachingPastTheOppositeShoulder() {
@@ -77,10 +117,29 @@ import Testing
         #expect(f.matched)
         #expect(f.onTarget.contains(.leftWrist))
         #expect(!R.fit(.crossBodyRight, r).matched)
-        // Wrist only halfway across.
-        let half = R.neutral([.leftWrist: [0.0, -0.1], .leftElbow: [0.05, 0.45]])
+        // Wrist only halfway across, elbow still out.
+        let half = R.neutral([.leftWrist: [0.0, -0.1], .leftElbow: [0.35, 0.6]])
         let h = R.fit(.crossBodyLeft, R.render(half))
-        #expect(!h.matched && h.progress > 0.3 && h.progress < 0.9)
+        #expect(!h.matched && h.progress > 0.3 && h.progress < 0.9 && h.hint == .armAcross)
+    }
+
+    @Test func theOtherHandRestingOnItsOwnSideIsNotTheReach() {
+        // Right hand up at chest height on the right, left arm still: not a left cross-body reach.
+        let pose = R.neutral([.rightWrist: [-0.4, 0.3]])
+        #expect(!R.fit(.crossBodyLeft, R.render(pose)).matched)
+    }
+
+    @Test func crossBodyTakesEitherWristLabelWhereArmsCross() {
+        // Vision calls the crossing wrist "right": the left arm's reach still counts.
+        let swapped = R.neutral([.rightWrist: [-0.62, -0.1], .leftWrist: [0.05, 0.4], .leftElbow: [0.35, 0.6]])
+        #expect(R.fit(.crossBodyLeft, R.render(swapped)).matched)
+    }
+
+    @Test func crossBodyCountsTheElbowWhenTheWristIsHidden() {
+        var pose = R.neutral([.leftElbow: [0.05, 0.45], .rightWrist: [0.05, 0.4], .rightElbow: [-0.55, 0.8]])
+        pose[.leftWrist] = nil
+        #expect(R.fit(.crossBodyLeft, R.render(pose)).matched)
+        #expect(!R.fit(.crossBodyRight, R.render(pose)).matched)
     }
 
     @Test func reachOverheadNeedsBothWristsHalfAFaceAboveTheNose() {
@@ -94,6 +153,30 @@ import Testing
         var lost = up
         lost[.leftWrist] = nil; lost[.rightWrist] = nil
         #expect(R.fit(.reachOverhead, R.render(lost)).matched)
+        // One arm up only: "both arms".
+        #expect(R.fit(.reachOverhead, R.render(one)).hint == .bothArms)
+        #expect(R.fit(.reachOverhead, R.render(R.neutral)).hint == .armsHigher)
+    }
+
+    @Test func armsThatWentUpOutOfThePictureStillCount() {
+        let up = R.neutral([.leftWrist: [0.3, -1.9], .rightWrist: [-0.3, -1.9], .leftElbow: [0.55, -1.1], .rightElbow: [-0.55, -1.1]])
+        var gone = R.neutral
+        for k in [R.J.leftWrist, .rightWrist, .leftElbow, .rightElbow] { gone[k] = nil }
+        // Without the memory, arms nowhere in sight don't count.
+        #expect(!R.fit(.reachOverhead, R.render(gone)).matched)
+        var j = R.judge(.reachOverhead, watching: R.render(R.neutral), for: 1)
+        #expect(R.fit(&j, R.render(up)).matched)
+        for _ in 0..<50 { #expect(R.fit(&j, R.render(gone)).matched) }
+        // Seen back down: no longer up.
+        #expect(!R.fit(&j, R.render(R.neutral)).matched)
+        #expect(!R.fit(&j, R.render(gone)).matched)
+    }
+
+    @Test func armsDownOutOfThePictureDoNotCount() {
+        var gone = R.neutral
+        for k in [R.J.leftWrist, .rightWrist, .leftElbow, .rightElbow] { gone[k] = nil }
+        var j = R.judge(.reachOverhead, watching: R.render(R.neutral), for: 1)
+        #expect(!R.fit(&j, R.render(gone)).matched)
     }
 
     @Test func sideBendFollowsShoulderTiltTowardTheUsersSide() {
@@ -120,7 +203,7 @@ import Testing
 
     @Test func nothingMatchesWithoutAFrame() {
         for id in MoveID.allCases where id != .standUp && id != .standAndReach {
-            #expect(R.fit(id, nil) == MoveFit(matched: false, progress: 0, released: false))
+            #expect(R.fit(id, nil) == MoveFit(matched: false, progress: 0, released: false, hint: .comeIntoView))
         }
     }
 

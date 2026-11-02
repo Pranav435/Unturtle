@@ -19,6 +19,7 @@ func geometry(_ p: SyntheticPerson) -> Geometry {
 func calibrated(_ comfortable: SyntheticPerson = me, slouch: SyntheticPerson? = nil) -> Baseline {
     var c = BaselineCalibrator()
     while c.step != .done {
+        if c.step == .slouchUnclear { _ = c.useStandardLines(); continue }
         _ = c.add(geometry(c.step == .slouch ? slouch ?? comfortable : comfortable), dtSim: 0.1)
     }
     return c.baseline()!
@@ -96,6 +97,7 @@ struct Rig {
     mutating func calibrate(slouch: SyntheticPerson = me.with { $0.headDrop = 0.25 }) -> [SessionEffect] {
         var fx = s.perform(.consent)
         while s.mode == .calibrating {
+            if s.calibrator.step == .slouchUnclear { fx += s.perform(.useStandardLines); continue }
             fx += run(0.5, s.calibrator.step == .slouch ? slouch : me)
         }
         return fx

@@ -26,7 +26,7 @@ import UnturtleReplay
     func theFirstMoveIsWatchedThenHeldWhileYouMatchThenAsksToKeepGoing() {
         var r = manualBreak()
         #expect(r.s.guided?.phase == .watch(0))
-        var events = breakEvents(r.run(3.5, standing))
+        var events = breakEvents(r.run(6.5, standing))
         #expect(events.contains(.go(0)))
         // Already standing when the watch ends, so the match can land in either batch.
         events += breakEvents(r.run(12, standing))
@@ -41,7 +41,7 @@ import UnturtleReplay
     @Test
     func keepGoingContinuesAndThatsEnoughGoesStraightToTheSummary() {
         var r = manualBreak()
-        r.run(3.5, standing)
+        r.run(6.5, standing)
         r.run(12, standing)
         var events = breakEvents(r.perform(.keepGoing))
         #expect(events == [.watch(1)])
@@ -54,10 +54,11 @@ import UnturtleReplay
     }
 
     @Test
-    func twentySecondsWithNoMatchMovesOnAndSaysSo() {
+    func thirtySecondsWithNoMatchMovesOnAndSaysSo() {
         var r = manualBreak()
-        r.run(3.2, me)
-        let events = breakEvents(r.run(21, me))
+        r.run(6.2, me)
+        let events = breakEvents(r.run(31, me))
+        #expect(events.contains(.hint(0, .standUp)))
         #expect(events.contains(.movedOn(0)))
         #expect(r.s.guided?.phase == .keepGoing)
         #expect(r.s.guided?.outcomes.first == .timedOut)
@@ -90,7 +91,7 @@ import UnturtleReplay
     @Test
     func doneOnTheSummaryCountsTheBreakWithItsMovesAndResetsTheSit() {
         var r = manualBreak()
-        r.run(3.5, standing)
+        r.run(6.5, standing)
         r.run(12, standing)
         _ = r.perform(.enough)
         let fx = r.perform(.endBreak(took: true))

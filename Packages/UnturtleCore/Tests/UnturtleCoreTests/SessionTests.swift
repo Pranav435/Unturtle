@@ -17,7 +17,7 @@ import UnturtleReplay
         var r = Rig()
         let fx = r.calibrate()
         let steps = fx.compactMap { if case .calibrationStep(let s) = $0 { s } else { nil } }
-        #expect(steps == [.comfortable, .getReady, .slouch, .done])
+        #expect(steps == [.framing, .comfortable, .getReady, .slouch, .done])
         #expect(r.s.mode == .monitoring)
         #expect(fx.has(.backgroundReference))
         #expect(fx.contains { if case .persist = $0 { true } else { false } })
@@ -26,12 +26,66 @@ import UnturtleReplay
         #expect(r.s.policy.log.contains { $0.text.hasPrefix("Lines from your slouch: head drop 1") })
     }
 
-    @Test func nobodyInViewFailsCalibrationAndStartsOver() {
+    @Test func nobodyInViewSaysSoThenStopsAfterAMinuteUntilTryAgain() {
         var r = Rig()
         _ = r.perform(.consent)
-        let fx = r.run(34, nil)
-        #expect(fx.has(.toast("Couldn't see you clearly. Try more light or move the Mac back.")))
+        var fx = r.run(5, nil)
+        #expect(fx.has(.calibrationIssue(.notSeen)))
+        fx = r.run(56, nil)
+        #expect(fx.has(.calibrationStep(.failed)))
+        #expect(r.s.mode == .calibrating && r.s.calibrator.failure == .notSeen)
+        #expect(r.s.policy.log.contains { $0.text.hasPrefix("Couldn't see you clearly for a minute") })
+        // It waits; Try again starts over.
+        #expect(!r.run(30, me).contains { if case .calibrationStep = $0 { true } else { false } })
+        #expect(r.perform(.retryCalibration).has(.calibrationStep(.framing)))
+        r.run(3, me)
+        #expect(r.s.calibrator.step == .comfortable)
+    }
+
+    @Test func calibrationSpeaksHalfwayAndTheCountdown() {
+        var r = Rig()
+        let fx = r.calibrate()
+        let cues = fx.compactMap { if case .calibrationCue(let c) = $0 { c } else { nil } }
+        // Comfortable, then slouch: each halfway, 3, 2, 1.
+        #expect(cues == [.halfway, .countdown(3), .countdown(2), .countdown(1), .halfway, .countdown(3), .countdown(2), .countdown(1)])
+    }
+
+    @Test func anUnclearSlouchAsksThenRetriesOnce() {
+        var r = Rig()
+        var fx = r.s.perform(.consent)
+        while r.s.mode == .calibrating && r.s.calibrator.step != .slouchUnclear { fx += r.run(0.5, me) }
+        #expect(fx.has(.calibrationStep(.slouchUnclear)))
+        #expect(r.perform(.slouchAgain).has(.calibrationStep(.getReady)))
+        while r.s.mode == .calibrating { fx += r.run(0.5, r.s.calibrator.step == .slouch ? low : me) }
+        #expect(r.s.mode == .monitoring)
+        #expect(r.s.calibrator.slouchSeen == [.headDrop])
+    }
+
+    @Test func standardLinesFinishCalibration() {
+        var r = Rig()
+        _ = r.s.perform(.consent)
+        while r.s.calibrator.step != .slouchUnclear { r.run(0.5, me) }
+        let fx = r.perform(.useStandardLines)
+        #expect(fx.has(.calibrationStep(.done)))
+        #expect(r.s.mode == .monitoring)
+        #expect(r.s.detector!.line(.headDrop) == Posture.headDrop.defaultLine)
+    }
+
+    @Test func keepMyOldBaselineLeavesARecalibration() {
+        var r = Rig()
+        r.calibrate()
+        let old = r.s.detector!.base
+        _ = r.perform(.recalibrate)
+        r.run(4, me.with { $0.shY = 0.9 })
         #expect(r.s.mode == .calibrating)
+        _ = r.perform(.cancelCalibration)
+        #expect(r.s.mode == .monitoring)
+        #expect(r.s.detector!.base == old)
+        // With no Baseline to go back to, there's nothing to keep.
+        var first = Rig()
+        _ = first.perform(.consent)
+        #expect(first.perform(.cancelCalibration).isEmpty)
+        #expect(first.s.mode == .calibrating)
     }
 
     @Test func slouchNudgesThenSittingUpSaysBack() {

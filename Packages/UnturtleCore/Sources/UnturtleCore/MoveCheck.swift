@@ -220,10 +220,13 @@ public enum MoveCheck {
                        hint: ok ? nil : rise <= out ? .elbowsUp : .elbowsWider)
     }
 
-    /// The named arm across the chest: a wrist (either label: Vision may swap them where arms cross)
-    /// past the opposite shoulder at chest height, or the named elbow past the middle.
+    /// The named arm across the chest: its wrist most of the way to the opposite shoulder at chest
+    /// height, or the named elbow past the middle. Vision may swap the wrist labels where arms
+    /// cross, so the other wrist counts too, but only right past the opposite shoulder: resting
+    /// on its own side, it never gets there.
     private static func crossBody(g: Geometry, s: Double, lm: Landmarks, left: Bool) -> MoveFit {
         let elbowJ: Landmarks.Joint = left ? .leftElbow : .rightElbow
+        let wristJ: Landmarks.Joint = left ? .leftWrist : .rightWrist
         guard let own = seen(lm, left ? .leftShoulder : .rightShoulder), let opp = seen(lm, left ? .rightShoulder : .leftShoulder),
               let shY = g.shY else { return none }
         let span = own.x - opp.x
@@ -233,8 +236,9 @@ public enum MoveCheck {
         var wrist = 0.0, low = 0.0
         for w in [Landmarks.Joint.leftWrist, .rightWrist] {
             guard let p = seen(lm, w) else { continue }
-            let v = clamp(travel(p) / (lenient * crossWrist))
-            if p.y >= top && p.y <= bottom { wrist = max(wrist, v) } else if p.y > bottom { low = max(low, v) }
+            let named = w == wristJ
+            let v = named ? clamp(travel(p) / (lenient * crossWrist)) : travel(p) >= crossWrist ? 1 : 0
+            if p.y >= top && p.y <= bottom { wrist = max(wrist, v) } else if p.y > bottom && named { low = max(low, v) }
         }
         var elbow = 0.0
         if let e = seen(lm, elbowJ), e.y >= shY - 0.5 * s, e.y <= shY + 1.5 * s {
@@ -242,7 +246,7 @@ public enum MoveCheck {
         }
         let p = max(wrist, elbow), ok = p >= 1
         let hint: MoveHint? = ok ? nil : low >= 1 && low > p ? .armToChest : .armAcross
-        return MoveFit(matched: ok, progress: p, onTarget: ok ? [left ? .leftWrist : .rightWrist, elbowJ] : [], hint: hint)
+        return MoveFit(matched: ok, progress: p, onTarget: ok ? [wristJ, elbowJ] : [], hint: hint)
     }
 
     /// Both arms raised. A laptop camera loses raised hands off the top, so an arm counts by its
