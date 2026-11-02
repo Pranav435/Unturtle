@@ -105,8 +105,6 @@ struct BreakRoomHUD: View {
     let model: AppModel
     let guided: GuidedBreak
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// `guided.elapsed` when the Watch began; nil until the first phase change is seen.
-    @State private var watchStart: Double?
     @State private var goFlash: UUID?
 
     private var index: Int {
@@ -122,7 +120,7 @@ struct BreakRoomHUD: View {
     }
     /// Seconds until the move starts counting.
     private var watchLeft: Double {
-        max(0, GuidedBreak.watchSeconds - (guided.elapsed - (watchStart ?? guided.elapsed)))
+        max(0, GuidedBreak.watchSeconds - guided.phaseTime)
     }
 
     var body: some View {
@@ -179,7 +177,6 @@ struct BreakRoomHUD: View {
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: watching)
         .onChange(of: guided.phase, initial: true) { old, phase in
-            if case .watch = phase { watchStart = guided.elapsed }
             if case .move = phase, case .watch = old { goFlash = UUID() }
         }
         .task(id: goFlash) {
@@ -196,8 +193,8 @@ struct BreakRoomHUD: View {
         guard count > 1 else { return 0 }
         let started: Bool
         switch move.kind {
-        case .hold: started = model.moveCounting
-        case .reps: started = model.moveCounting || guided.reps > 0
+        case .hold: started = guided.counting
+        case .reps: started = guided.reps > 0
         }
         return started ? count - 1 : 1
     }
@@ -272,7 +269,7 @@ struct BreakRoomHUD: View {
                 case .hold(let seconds):
                     BigCount(value: .hold(left: Int(max(0, seconds - guided.held).rounded(.up)),
                                           fraction: min(1, max(0, guided.held / max(0.1, seconds))),
-                                          counting: model.moveCounting))
+                                          counting: guided.counting))
                 case .reps(let n):
                     BigCount(value: .reps(done: guided.reps, of: n))
                 }

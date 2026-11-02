@@ -69,7 +69,7 @@ public struct Move: Sendable, Equatable {
                     standing: id == .standUp || id == .standAndReach, ghost: GhostLibrary.clip(for: id))
     }
 
-    /// DECISIONS 59: what to do, one short step at a time. The last step says how it ends.
+    /// DECISIONS 60: what to do, one short step at a time. The last step says how it ends.
     static func steps(_ id: MoveID) -> [String] {
         func side(_ left: Bool) -> (String, String) { left ? ("left", "right") : ("right", "left") }
         switch id {

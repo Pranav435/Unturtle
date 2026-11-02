@@ -150,7 +150,7 @@ extension Copy {
     static func announceSummary(_ done: Int, _ total: Int, onFeet: Double) -> String {
         onFeet >= 1 ? "\(summaryTitle). \(summaryMoves(done, total)). \(summaryOnFeet(onFeet))." : "\(summaryTitle). \(summaryMoves(done, total))."
     }
-    static let newCamera = "New camera. Sit comfortably for 10 seconds."
+    static let newCamera = "New camera. Let's find you again."
     static let currentPrompt = "Current prompt"
     static let callOn = "On a call. Prompts held."
     static let callOff = "Call ended. Prompts are back."

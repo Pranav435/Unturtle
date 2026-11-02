@@ -94,9 +94,6 @@ final class AppModel {
 
     /// The Break room's state machine while a Break runs.
     private(set) var guided: GuidedBreak?
-    /// The move on is matched and counting: from `.matched` until `.lost` (which waits out a
-    /// second's dropout) or the move ends. Brightens the big count and moves the steps card on.
-    private(set) var moveCounting = false
     /// Why the Break invite (level 3) came.
     private(set) var inviteReason: InviteReason?
     /// The Break room's mute toggle (this break only).
@@ -291,7 +288,6 @@ final class AppModel {
     @ObservationIgnored private var director = DemoDirectorState()
     @ObservationIgnored private(set) lazy var panels = PanelController(model: self)
     @ObservationIgnored private let chimePlayer = Chime()
-    @ObservationIgnored private let speech = AVSpeechSynthesizer()
     /// Calibration's spoken lines (system voice), one at a time.
     @ObservationIgnored private let voice = CalibrationVoice()
     /// An issue went to speech since the count last ran, so its clearing earns a "Got it".
@@ -761,7 +757,6 @@ final class AppModel {
                 panels.relayout()
                 announce("\(Copy.inviteTitle(reason)) \(Copy.inviteSub(reason, fallback: session.policy.posture))", priority: .high)
             case .breakEvent(let e):
-                trackCounting(e)
                 onBreakEvent?(e)
                 if let (text, priority) = breakAnnouncement(e) {
                     breakLines.append(text)
@@ -1009,15 +1004,6 @@ final class AppModel {
         case .keepGoingAsked: return ("\(Copy.keepGoingTitle) \(Copy.keepGoingSub(total - 1))", .high)
         case .summary: return (Copy.announceSummary(g.matchedCount, total, onFeet: g.onFeet), .high)
         default: return nil
-        }
-    }
-
-    /// `moveCounting` follows Core's matched state: on at `.matched`, off at `.lost` and whenever a move starts or ends.
-    private func trackCounting(_ e: BreakEvent) {
-        switch e {
-        case .matched: set(\.moveCounting, true)
-        case .lost, .watch, .go, .held, .movedOn, .skipped, .upNext, .keepGoingAsked, .summary: set(\.moveCounting, false)
-        case .rep, .countdown, .hint: break
         }
     }
 

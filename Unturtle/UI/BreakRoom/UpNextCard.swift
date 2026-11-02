@@ -7,8 +7,6 @@ struct UpNextCard: View {
     let model: AppModel
     let guided: GuidedBreak
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// `guided.elapsed` when this move was named; nil until first seen.
-    @State private var start: Double?
     @State private var popped = false
 
     private var index: Int {
@@ -18,7 +16,7 @@ struct UpNextCard: View {
 
     /// 1 → 0 over the card's 2 s.
     private var remaining: Double {
-        min(1, max(0, 1 - (guided.elapsed - (start ?? guided.elapsed)) / GuidedBreak.upNextSeconds))
+        min(1, max(0, 1 - guided.phaseTime / GuidedBreak.upNextSeconds))
     }
 
     var body: some View {
@@ -63,7 +61,6 @@ struct UpNextCard: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .onChange(of: index, initial: true) { _, _ in start = guided.elapsed }
         .onAppear {
             guard !reduceMotion else { popped = true; return }
             withAnimation(.spring(duration: 0.35, bounce: 0.4)) { popped = true }

@@ -1,6 +1,6 @@
 import Foundation
 
-// Phase 3 (DECISIONS 37, 44, 46) and 59–61: the Break room's state machine. Watch → move →
+// Phase 3 (DECISIONS 37, 44, 46) and Phase 4 (60–63): the Break room's state machine. Watch → move →
 // (after the first move) Keep going? → up next → watch → … → summary. A hold counts while
 // matched and through dropouts under a second; 30 s with no match moves on. While a move isn't
 // matching, a fix hint names the one thing to change. Replaces BreakTracker.
@@ -65,11 +65,12 @@ public struct GuidedBreak: Sendable, Equatable {
     /// Seconds `stood` or `away`.
     public private(set) var onFeet: Double = 0
     public private(set) var elapsed: Double = 0
+    /// Seconds into the current phase (Watch and Up next run for fixed times).
+    public private(set) var phaseTime: Double = 0
 
     private static let eps = 1e-9
 
     private var announced = false
-    private var phaseTime: Double = 0
     private var isMatched = false
     private var lossFor: Double = 0
     /// A rep is up and waiting to come back down.
@@ -99,6 +100,12 @@ public struct GuidedBreak: Sendable, Equatable {
 
     public var matchedCount: Int { outcomes.filter { $0 == .matched }.count }
 
+    /// A hold is counting: matched, or within a dropout's grace. False for reps and outside a move.
+    public var counting: Bool {
+        guard case .move(let i) = phase, case .hold = routine.moves[i].kind else { return false }
+        return isMatched
+    }
+
     public mutating func tick(g: Geometry?, lm: Landmarks?, base: Baseline, stood: Bool, away: Bool, dtSim: Double) -> [BreakEvent] {
         var events: [BreakEvent] = []
         if phase == .summary { return events }
@@ -118,14 +125,19 @@ public struct GuidedBreak: Sendable, Equatable {
             let move = routine.moves[i]
             let f = judged(i, g: g, lm: lm, base: base, stood: stood, away: away, dtSim: dtSim)
             fit = f
+            // Matched and lost mark a hold starting and stopping; a rep move reports its reps instead.
+            let isHold = if case .hold = move.kind { true } else { false }
             if f.matched {
                 unmatchedFor = 0; lossFor = 0
-                if !isMatched { isMatched = true; events.append(.matched(i)) }
+                if !isMatched { isMatched = true; if isHold { events.append(.matched(i)) } }
             } else {
                 unmatchedFor += dtSim
                 if isMatched {
                     lossFor += dtSim
-                    if lossFor >= Self.lossDebounce - Self.eps { isMatched = false; lossFor = 0; events.append(.lost(i)) }
+                    if lossFor >= Self.lossDebounce - Self.eps {
+                        isMatched = false; lossFor = 0
+                        if isHold { events.append(.lost(i)) }
+                    }
                 }
             }
             events += updateHint(i, f.hint, dtSim)

@@ -1,6 +1,6 @@
 import Foundation
 
-// Phase 3 (DECISIONS 37) and 58–60: does this smoothed frame match the move? Relative to the
+// Phase 3 (DECISIONS 37) and Phase 4 (62, 64): does this smoothed frame match the move? Relative to the
 // user's Baseline and scale (face height, else shoulder width × faceRatio). Lenient: a move
 // matches at `lenient` of the Ghost's full target, because the point is that you moved.
 // `MoveJudge` keeps what a check needs from earlier frames: where the shoulders rest lately

@@ -321,7 +321,7 @@ public struct Session: Sendable {
             }
             switch e {
             case .matched(let i): policy.note(sim, "Matched \(name(i)) \u{2192} counting the hold.")
-            case .movedOn(let i): policy.note(sim, "Twenty seconds with no match on \(name(i)) \u{2192} moving on. The camera never traps you.", hi: true)
+            case .movedOn(let i): policy.note(sim, "\(Int(GuidedBreak.noMatchTimeout)) seconds with no match on \(name(i)) \u{2192} moving on. The camera never traps you.", hi: true)
             case .summary:
                 if let g = guided {
                     policy.note(sim, "Break over: \(g.matchedCount) of \(g.routine.moves.count) moves matched, \(Int(g.onFeet.rounded())) s on your feet. Asking you to confirm, not assuming.", hi: true)
