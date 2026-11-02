@@ -24,9 +24,22 @@ final class FloatingPanel: NSPanel {
         ignoresMouseEvents = clickThrough
         animationBehavior = .none
         let host = NSHostingController(rootView: AnyView(content))
+        // Sized by fit(), never by the hosting controller: letting both resize the window
+        // re-enters Auto Layout and overflows the stack (seen twice; see BUILD_LOG Notes).
         host.sizingOptions = []
         contentViewController = host
+        // If the content resizes the window by itself, hang it back from its corner (next turn,
+        // never inside AppKit's own layout pass).
+        resizeToken = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResizeNotification, object: self, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { DispatchQueue.main.async { self?.reanchor() } }
+        }
     }
+
+    private var resizeToken: NSObjectProtocol?
+    /// The size `fit()` last set; a different size means the content resized the window itself.
+    private var fittedSize: NSSize = .zero
 
     override var canBecomeKey: Bool { allowsKey }
     override var canBecomeMain: Bool { false }
@@ -34,9 +47,24 @@ final class FloatingPanel: NSPanel {
     /// Sizes the panel to its content and hangs it from `topRight`. Never call it from
     /// inside a SwiftUI update; PanelController defers it to the next main-queue turn.
     func fit() {
-        guard let tr = topRight, let view = contentViewController?.view else { return }
-        let size = view.fittingSize
+        guard let tr = topRight, let host = contentViewController as? NSHostingController<AnyView> else { return }
+        // sizeThatFits measures the SwiftUI content even before its first layout pass,
+        // where fittingSize can still be zero (which once left panels hanging off-screen).
+        var size = host.sizeThatFits(in: NSSize(width: 2000, height: 2000))
+        if size.width < 1 || size.height < 1 {
+            host.view.layoutSubtreeIfNeeded()
+            size = host.view.fittingSize
+        }
+        fittedSize = size
         setFrame(NSRect(x: tr.x - size.width, y: tr.y - size.height, width: size.width, height: size.height), display: true)
+    }
+
+    /// Keeps the top-right corner on `topRight` after a self-initiated resize.
+    private func reanchor() {
+        guard let tr = topRight, frame.size != fittedSize else { return }
+        let f = frame
+        guard abs(f.maxX - tr.x) > 0.5 || abs(f.maxY - tr.y) > 0.5 else { return }
+        setFrameOrigin(NSPoint(x: tr.x - f.width, y: tr.y - f.height))
     }
 }
 
@@ -51,8 +79,6 @@ final class PanelController {
     private var toastText = ToastText()
     private var toastTimer: Timer?
     private var edges: [FloatingPanel] = []
-    /// Panels fading out; they no longer count as visible for stacking.
-    private var leaving = Set<ObjectIdentifier>()
 
     init(model: AppModel) { self.model = model }
 
@@ -85,9 +111,12 @@ final class PanelController {
 
     /// Re-fits visible panels after their content changed size (Why disclosure, break title).
     func relayout() {
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            for p in [nudge, card, breaking, toastPanel].compactMap({ $0 }) where p.isVisible { p.fit() }
+        // SwiftUI applies the change on its own schedule, so re-fit after it has rendered.
+        for delay in [0.0, 0.05, 0.2] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self else { return }
+                for p in [self.nudge, self.card, self.breaking, self.toastPanel].compactMap({ $0 }) where p.isVisible { p.fit() }
+            }
         }
     }
 
@@ -98,8 +127,7 @@ final class PanelController {
         // Next turn: a toast that ends a break must not hang under the Break panel that is leaving.
         DispatchQueue.main.async { [weak self] in
             guard let self, let toastPanel = self.toastPanel else { return }
-            let below = [self.breaking, self.card, self.nudge].compactMap { $0 }
-                .first { $0.isVisible && !self.leaving.contains(ObjectIdentifier($0)) }
+            let below = [self.breaking, self.card, self.nudge].compactMap { $0 }.first { $0.isVisible }
             self.present(toastPanel, below: below)
             self.relayout()
         }
@@ -134,44 +162,21 @@ final class PanelController {
 
     private func present(_ panel: FloatingPanel, key: Bool = false, below other: NSWindow? = nil) {
         guard let screen = Self.activeScreen else { return }
-        let wasLeaving = leaving.remove(ObjectIdentifier(panel)) != nil
         let vf = screen.visibleFrame
         var top = vf.maxY - Theme.panelInset
         if let other, other.isVisible { top = other.frame.minY - Theme.m }
         panel.topRight = NSPoint(x: vf.maxX - Theme.panelInset, y: top)
         panel.fit()
-        let wasVisible = panel.isVisible && panel.alphaValue > 0 && !wasLeaving
-        let target = panel.frame
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        if !wasVisible {
-            panel.alphaValue = 0
-            // Enter with a fade and an 8 pt slide from the right; fade only with Reduce Motion.
-            if !reduceMotion { panel.setFrame(target.offsetBy(dx: 8, dy: 0), display: false) }
-        }
+        // Shown and hidden instantly. Window-level fade/slide animations were interrupted by the
+        // re-fits that follow a show, leaving panels stuck half-transparent or never ordered out
+        // (BUILD_LOG Notes); a prompt that reliably appears and goes matters more than 200 ms of motion.
+        panel.alphaValue = 1
         if key { panel.makeKeyAndOrderFront(nil) } else { panel.orderFrontRegardless() }
-        if !wasVisible {
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.2
-                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                panel.animator().alphaValue = 1
-                if !reduceMotion { panel.animator().setFrame(target, display: true) }
-            }
-        }
     }
 
     private func dismiss(_ panel: FloatingPanel?) {
         guard let panel, panel.isVisible else { return }
-        leaving.insert(ObjectIdentifier(panel))
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.15
-            panel.animator().alphaValue = 0
-        } completionHandler: {
-            MainActor.assumeIsolated {
-                guard self.leaving.contains(ObjectIdentifier(panel)) else { return }
-                self.leaving.remove(ObjectIdentifier(panel))
-                panel.orderOut(nil)
-            }
-        }
+        panel.orderOut(nil)
     }
 
     private func fade(_ panel: NSWindow, to alpha: CGFloat) {
