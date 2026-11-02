@@ -131,8 +131,9 @@ struct GhostOverlay: View {
         return p.strokedPath(StrokeStyle(lineWidth: thickness, lineCap: .round, lineJoin: .round))
     }
 
-    /// The whole figure as one outline: torso, neck, head, shoulders, arms and hands.
-    private func figure(_ pose: GhostPose, origin: CGPoint, unit: Double) -> (path: Path, top: CGFloat, bottom: CGFloat) {
+    /// The figure as outlines: one for torso, neck and head, and one per arm. Arms are separate so
+    /// an arm across the chest (Cross-body reach) reads in front of the torso instead of merging into it.
+    private func figure(_ pose: GhostPose, origin: CGPoint, unit: Double) -> (body: Path, arms: [Path], top: CGFloat, bottom: CGFloat) {
         let n = GhostClip.neutral.joints
         func j(_ k: Landmarks.Joint) -> SIMD2<Double> { pose.joints[k] ?? n[k]! }
         func m(_ v: SIMD2<Double>) -> CGPoint { gp(v, origin, unit) }
@@ -174,38 +175,38 @@ struct GhostOverlay: View {
         p = p.union(capsule(m(SIMD2((sl.x + sr.x) / 2, midY - 0.1)), hc, unit * Self.neckThickness))
         p = p.union(head)
 
-        // Arms and hands.
+        // Arms and hands, each its own outline.
         let t = unit * Self.limbThickness
-        for (s, e, w) in [(Landmarks.Joint.leftShoulder, Landmarks.Joint.leftElbow, Landmarks.Joint.leftWrist),
-                          (.rightShoulder, .rightElbow, .rightWrist)] {
-            p = p.union(capsule(m(j(s)), m(j(e)), t))
-            p = p.union(capsule(m(j(e)), m(j(w)), t * 0.92))
-            p = p.union(circle(m(j(w)), t * 0.62))
-            p = p.union(circle(m(j(s)), t * 0.78))
+        let arms = [(Landmarks.Joint.leftShoulder, Landmarks.Joint.leftElbow, Landmarks.Joint.leftWrist),
+                    (.rightShoulder, .rightElbow, .rightWrist)].map { s, e, w in
+            capsule(m(j(s)), m(j(e)), t)
+                .union(capsule(m(j(e)), m(j(w)), t * 0.92))
+                .union(circle(m(j(w)), t * 0.62))
+                .union(circle(m(j(s)), t * 0.78))
         }
-        return (p, hc.y - hh / 2, m([0, by]).y)
+        return (p, arms, hc.y - hh / 2, m([0, by]).y)
     }
 
     private func drawGhost(_ context: inout GraphicsContext, pose: GhostPose, origin: CGPoint, unit: Double, green: Double) {
         let f = figure(pose, origin: origin, unit: unit)
-        let body = f.path
-
-        // Soft fill, a little denser at the head and shoulders.
-        context.fill(body, with: .linearGradient(
+        let fill = GraphicsContext.Shading.linearGradient(
             Gradient(colors: [.white.opacity(0.30), .white.opacity(0.20)]),
-            startPoint: CGPoint(x: origin.x, y: f.top), endPoint: CGPoint(x: origin.x, y: f.bottom)))
+            startPoint: CGPoint(x: origin.x, y: f.top), endPoint: CGPoint(x: origin.x, y: f.bottom))
 
-        // Glow (the outline stroked a few times, wider and fainter each time: cheaper than a blur),
-        // then a brighter rim. White fades out as green fades in.
-        func stroke(_ width: Double, _ opacity: Double) {
-            let style = StrokeStyle(lineWidth: width, lineJoin: .round)
-            if green < 1 { context.stroke(body, with: .color(.white.opacity(opacity * (1 - green))), style: style) }
-            if green > 0 { context.stroke(body, with: .color(Theme.green.opacity(min(1, opacity * 1.4) * green)), style: style) }
+        // Body first, then each arm over it: soft fill, a glow (the outline stroked a few times,
+        // wider and fainter each time: cheaper than a blur), then a brighter rim. White fades out as green fades in.
+        for part in [f.body] + f.arms {
+            context.fill(part, with: fill)
+            func stroke(_ width: Double, _ opacity: Double) {
+                let style = StrokeStyle(lineWidth: width, lineJoin: .round)
+                if green < 1 { context.stroke(part, with: .color(.white.opacity(opacity * (1 - green))), style: style) }
+                if green > 0 { context.stroke(part, with: .color(Theme.green.opacity(min(1, opacity * 1.4) * green)), style: style) }
+            }
+            stroke(unit * 0.16, 0.05)
+            stroke(unit * 0.10, 0.08)
+            stroke(unit * 0.055, 0.14)
+            stroke(max(2, unit * 0.014), 0.8)
         }
-        stroke(unit * 0.16, 0.05)
-        stroke(unit * 0.10, 0.08)
-        stroke(unit * 0.055, 0.14)
-        stroke(max(2, unit * 0.014), 0.8)
     }
 
     /// Joints to point at: those the move checks once matched, else the limb that moves.

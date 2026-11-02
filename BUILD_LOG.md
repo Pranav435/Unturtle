@@ -277,3 +277,14 @@ Started Mon 2 Nov 2026. Grill as MCQs (21 answered decisions, the rest defaulted
   - `unturtle-replay`: pass. Clip: leaning in caught after 10.5 s, 0 false prompts while seated.
   - App compiles (`./scripts/build.sh` into `$TMPDIR`).
 - **Not run.** The autopilot gate and the Break room screenshots, because both launch the app and the user asked to launch it themselves first.
+
+## Phase 3 visual check (user approved the demo runs)
+
+- **Autopilot at `-speed 6` after all fixes:** `AUTOPILOT pass`, inference 14.79 ms average.
+- **Break room screenshots.**
+  - The Ghost reads as a figure anchored on the seated actor, and the bottom bar is clear of the torso.
+  - The rim turns green on a match.
+  - "Watch the guide" shows a 3-2-1 ring.
+  - The summary card reads "1 of 5 moves · On your feet 10 s" with Done and Close.
+- **Found and fixed:** the body was one merged outline, so an arm across the chest vanished into the torso. Each arm is now its own outline drawn over the body.
+- **Not captured:** the Keep going card (on screen for about 1 s at 6×).
