@@ -48,6 +48,8 @@ extension Copy {
     static let roomEndBreak = "End break"
     static let roomMute = "Mute music"
     static let roomUnmute = "Unmute music"
+    static let roomHeld = "Held"
+    static let roomNice = "Nice"
     static let roomHoldProgress = "Hold progress"
     static func roomRepsOf(_ done: Int, _ total: Int) -> String { "\(done) of \(total)" }
     static func roomHoldValue(_ percent: Int) -> String { "\(percent) percent" }

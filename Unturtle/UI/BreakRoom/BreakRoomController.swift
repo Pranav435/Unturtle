@@ -11,6 +11,17 @@ final class RoomPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
+    /// Esc, Space, Return and M are taken here, before any responder (a focused control, the
+    /// hosting view) can use them, so they always mean the same thing in the room.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, event.modifierFlags.isDisjoint(with: [.command, .control, .option]),
+           [53, 49, 36, 76, 46].contains(event.keyCode) {
+            if !event.isARepeat, onKey?(event.keyCode) == true { return }
+            if event.isARepeat { return }
+        }
+        super.sendEvent(event)
+    }
+
     override func keyDown(with event: NSEvent) {
         if !event.isARepeat, onKey?(event.keyCode) == true { return }
         if event.isARepeat, [53, 49, 36, 76].contains(event.keyCode) { return }
@@ -109,6 +120,10 @@ final class BreakRoomController {
             case .summary: model.finishBreak(done: true); return true
             default: return false
             }
+        case 46:  // M: mute, for keyboard users (the buttons take no focus)
+            guard model.breakMusic else { return false }
+            model.toggleMute()
+            return true
         default:
             return false
         }
