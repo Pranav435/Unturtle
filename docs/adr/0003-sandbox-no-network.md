@@ -1,0 +1,3 @@
+# App Sandbox with no network entitlement, as privacy the OS enforces
+
+Unturtle runs in the App Sandbox with exactly two entitlements, `com.apple.security.app-sandbox` and `com.apple.security.device.camera`. Without `com.apple.security.network.client`, macOS itself blocks any outgoing connection, so "frames never leave the Mac" is checkable (`codesign -d --entitlements -`) rather than a promise. The privacy meter reads that entitlement at runtime and shows "network: none (sandbox)". The cost is that features like update checks, crash reporting or a History CSV export through a save panel need a new entitlement, so each would have to be argued for on its own.
