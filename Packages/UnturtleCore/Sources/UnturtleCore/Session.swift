@@ -446,7 +446,7 @@ public struct Session: Sendable {
         let kind = calibrator.kind
         guard let b = calibrator.baseline(previous: detector?.base) else {
             // Counted time always brings enough samples; this is a guard, not a path.
-            return [.calibrationStep(.failed)]
+            return calibrationEffects(calibrator.failForTooFewSamples())
         }
         var fx: [SessionEffect] = [.calibrationStep(.done)]
         let loosening = kind == .rebaseline ? detector?.loosening ?? [] : []

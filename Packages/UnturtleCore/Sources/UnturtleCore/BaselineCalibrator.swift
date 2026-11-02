@@ -160,6 +160,12 @@ public struct BaselineCalibrator: Sendable {
         return out
     }
 
+    /// Done with too few samples to build a Baseline (a guard; counted time always brings enough).
+    mutating func failForTooFewSamples() -> [Event] {
+        failure = .unclear
+        return begin(.failed)
+    }
+
     /// From `.slouchUnclear`: the slouch step once more.
     public mutating func slouchAgain() -> [Event] {
         guard step == .slouchUnclear else { return [] }

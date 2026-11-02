@@ -143,3 +143,38 @@ Settled in the Phase 3 grill (Mon 2 Nov 2026), asked as multiple-choice question
 | Camera | An unplugged camera falls back to the system default. A camera change during calibration restarts it; during a Break, it re-baselines after. Settings → Camera has Re-baseline. |
 | Break room keys | Space, Return and Esc reach the room before any control; M mutes. Room buttons take no keyboard focus but stay labelled for VoiceOver. |
 | Announcements | One announcement per batch of Break events, in order (e.g. "Hold complete. Move 2 of 5. …"). |
+
+# Phase 4: coached calibration and a clearer Break room
+
+Settled in the Phase 4 grill (Mon 2 Nov 2026), asked as multiple-choice questions, after the user's first real-camera run: calibration often said "0 steady samples" while they sat straight, the Break room was unclear (how to do a move, whether it was working, progress, what came next), and reach overhead, shrugs and rolls weren't picked up. The user ran it with VoiceOver off. This section overrides earlier phases where they disagree.
+
+| # | Topic | Decision | Consequence | How |
+|---|---|---|---|---|
+| 55 | Calibration flow | **Framing check, count only while seen, coach out loud** | A framing step waits until it sees your head and both shoulders ("Got you"). The comfortable and slouch steps count only while it can see you; while it can't, it pauses and says the one problem (`FramingIssue`). "Halfway" and "3, 2, 1" are spoken. After a minute without counting it stops and says why, with Try again. | answered |
+| 56 | Slouch check | **Verify, explain, one retry** | Before the slouch step it says what a slouch is (head drops, lean toward the screen, sink a little). After it, it says which postures your slouch moved. If none moved clearly: "Try again" or "Use standard lines", once. | answered |
+| 57 | Try it | **No Try it step** | Monitoring starts straight after Done. | answered (not the recommended option) |
+| 58 | Calibration visual | **A live "what I see" diagram** | Dots for head and shoulders in a frame outline, mirrored, green while counting. Drawn from joint positions, never the camera image (the camera-image guardrail holds). | answered |
+| 59 | Break room sound | **Tones only, no voice coach** | A cue when a move starts, a rising tone on matching the pose and a falling one on losing it, ticks for the last 3 s of a hold, a chime when a move completes. No tone per rep. Decision 38's "a cue tone marks each rep" is replaced. VoiceOver announcements stay. | answered (voice coach not chosen) |
+| 60 | Break room visuals | **Fix hint, numbered steps, big count, preview** | A pill naming the one thing to change ("↑ Arms higher"); 2–3 numbered steps per move; a large seconds-left or reps count; the Ghost demonstrating the move on its own during the Watch. | answered |
+| 61 | Pacing | **6 s Watch, 2 s Up next** | Each move opens with a 6 s preview; between moves (after the first) a card names the next one. | answered |
+| 62 | Strictness | **Lenient** | A move matches at 70% of the Ghost's full target. A hold keeps counting through dropouts under a second. | answered |
+| 63 | Timeout | **30 s** | A move with no match for 30 s moves on (decision 37 said 20 s). Space still skips. | answered |
+| 64 | Shoulder rolls | **Count the lift** | A roll counts each lift-and-drop, with a lower bar than a shrug. | answered |
+| 65 | Tuning data | **No recording of the user; stock clips allowed** | Detection is fixed from the code, synthetic tests and free stock clips run through Vision in the dev tools. The app never sees the clips. | answered (no recording, not the recommended option) |
+
+## Phase 4 sub-decisions (defaulted)
+
+| Topic | Decision |
+|---|---|
+| Issues | Reported once one has lasted 1 s, said again every 8 s while it lasts, cleared after 0.5 s of counting ("Got it"). Order: not seen, hands up, off to one side, too close, shoulders below the picture, unclear. |
+| Hand near face | Counts only with the wrist above the shoulder line, so a hand on the keyboard can't hold calibration or freeze monitoring. |
+| Get ready | 6 s, long enough to hear what a slouch is. |
+| Slouch step | Counts any frame with something to measure (a face without shoulders counts: leaning in can drop the shoulders out of the picture). |
+| Giving up | After 60 s in a row without counting. Try again restarts the same kind of calibration. "Keep my old baseline" leaves a Recalibrate or Re-baseline when there is one to go back to. No silent restart loop. |
+| Neck tilt | Read from the ear line when both ears are seen (no sign assumption), else from face roll. |
+| Hands behind head | Read from the elbows (raised, wide); the wrists are usually hidden behind the head. |
+| Cross-body | The named wrist most of the way to the opposite shoulder at chest height, or the named elbow past the middle. The other wrist label also counts, but only right past the opposite shoulder (Vision may swap labels where arms cross; a hand resting on its own side never gets there). |
+| Reach overhead | Per arm: wrist above the nose, elbow near or above the nose, or the arm last seen raised and gone out of the top of the picture (for up to 15 s, until it's seen low again). |
+| Shrugs and rolls | Measured against where the shoulders rest over the last 3 s (the nose-to-shoulder gap), not the calibrated Baseline, so a sunk or leaning user can still shrug. |
+| Fix hints | Shown once the same problem has lasted 1.5 s; cleared on a match. Wrong direction says "other way". |
+| Analysis rate | 20 Hz while the Break room is open, 10 Hz otherwise. |

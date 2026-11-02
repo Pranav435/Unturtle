@@ -9,15 +9,23 @@ The user's own comfortable seated posture: where they sit (the Seat spot), how b
 _Avoid_: target posture, correct posture, ideal
 
 **Calibration**:
-Two spoken steps: 20 seconds sitting as the user does when comfortable, then 10 seconds of their usual slouch. The first sets the Baseline; the second places each Posture's Line.
+A Framing check, then two spoken steps: 20 seconds sitting as the user does when comfortable, then 10 seconds of their usual slouch, each counted only while Unturtle can see them. The first sets the Baseline; the second places each Posture's Line. After a minute without counting it stops and says why.
 _Avoid_: setup, training
+
+**Framing check**:
+The first Calibration step: it waits until it has seen the user's head and both shoulders for a second, then says "Got you".
+_Avoid_: preview, positioning
+
+**Framing issue**:
+The one thing stopping Calibration's count, said out loud and shown: not seen, hands up, off to one side, too close, shoulders below the picture, or not clear.
+_Avoid_: error, warning
 
 **Re-baseline**:
 A 10-second comfortable-only Calibration after the camera or seat moved. Lines and Loosening carry over.
 _Avoid_: reset, recalibration (Recalibrate runs both steps)
 
 **Steady sample**:
-A moment during Calibration when the user is tracked, nothing is Frozen and the shoulders are seen clearly enough to count.
+A moment during Calibration when the user is tracked, the hands are down and both shoulders are seen clearly enough to count. Only steady time advances the comfortable step.
 _Avoid_: good frame, valid sample
 
 **Posture**:
@@ -190,7 +198,14 @@ A translucent figure anchored to your shoulders and scaled to you that performs 
 One camera-checkable stretch (neck tilt, head turn, shrugs, rolls, hands behind head, cross-body reach, reach overhead, side bend, stand up, stand and reach), held for seconds or done for reps.
 
 **Move check**:
-Whether one frame matches a Move, judged against your own Baseline. A hold counts only while it matches.
+Whether one frame matches a Move, judged against your own Baseline and, for reps, where your shoulders rest now. Lenient: 70% of the Ghost's full move matches. A hold counts while it matches and through dropouts under a second.
+
+**Fix hint**:
+The one thing to change while a Move isn't matching ("Arms higher", "Other way"), shown once the same problem has lasted 1.5 seconds.
+_Avoid_: error, correction
+
+**Up next**:
+The 2-second card between Moves that names the next one.
 
 **Routine**:
 The 4–5 Moves a Break is made of, chosen by why the invite came. Seated Moves first, the standing Move last, except after a long sit.
@@ -199,7 +214,7 @@ The 4–5 Moves a Break is made of, chosen by why the invite came. Seated Moves 
 The question after the first Move. Continue runs the rest of the Routine; That's enough goes to the summary.
 
 **Moved on**:
-A Move with no match for 20 seconds ends by itself. The camera never traps you.
+A Move with no match for 30 seconds ends by itself. The camera never traps you.
 
 **Summary**:
 The end of a Break: Moves matched and time on your feet. Done counts the Break; Close counts it as skipped.
