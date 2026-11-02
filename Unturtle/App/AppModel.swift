@@ -39,12 +39,24 @@ final class AppModel {
     private(set) var promptPosture: Posture?
     /// The Nudge reads "Back to your baseline" for 2 s after the user sits up.
     private(set) var backNote = false
-    private(set) var calibrationSeconds: Double = 0
-    private(set) var calibrationTotal: Double = 33
-    private(set) var calibrationStep: BaselineCalibrator.Step = .comfortable
+    /// Counted seconds so far, out of `calibrationTotal` (only time Unturtle could see you counts).
+    private(set) var calibrationProgress: Double = 0
+    private(set) var calibrationTotal: Double = 30
+    private(set) var calibrationStep: BaselineCalibrator.Step = .framing
+    /// Whole seconds left in a counted step, or until the slouch step.
+    private(set) var calibrationLeft = 0
+    /// What's holding Calibration's count, once it has lasted a moment.
+    private(set) var calibrationIssue: FramingIssue?
+    /// Why Calibration gave up (the failed step).
+    private(set) var calibrationFailure: FramingIssue?
+    /// The Postures the slouch moved clearly, strongest first.
+    private(set) var slouchSeen: [Posture] = []
+    /// The latest frame counts toward the step: green in the "what I see" diagram, amber if not.
+    private(set) var calibrationCounts = false
+    /// A Recalibrate or Re-baseline is replacing a Baseline, so "Keep my old baseline" can end it.
+    private(set) var canKeepOldBaseline = false
     /// The 10-second comfortable-only Calibration after the camera moved.
     private(set) var rebaselining = false
-    private(set) var steadySamples = 0
     /// The Camera moved prompt, while it's up.
     private(set) var scenePrompt: SceneCheck.Prompt?
     private(set) var someoneNear = false
@@ -63,6 +75,8 @@ final class AppModel {
     private(set) var baseline: Baseline?
     /// The tracked user's smoothed pose, for the skeleton overlay.
     private(set) var landmarks: Landmarks?
+    /// The tracked user's smoothed face box, for the Calibration window's "what I see" diagram.
+    private(set) var face: FaceBox?
     private(set) var geometry: Geometry?
     /// Width / height of the camera frame.
     private(set) var frameAspect: Double = 4.0 / 3.0
@@ -193,9 +207,38 @@ final class AppModel {
         return "\(max(0, Int((v * 100).rounded())))%"
     }
 
-    var calibrationFraction: Double { min(1, calibrationSeconds / calibrationTotal) }
-    var calibrationText: String {
-        "\(min(Int(calibrationTotal), Int(calibrationSeconds))) / \(Int(calibrationTotal)) s · steady samples \(steadySamples)"
+    var calibrationFraction: Double { calibrationTotal > 0 ? min(1, calibrationProgress / calibrationTotal) : 0 }
+
+    /// The Calibration status line (window, dashboard card, menu bar), or nil when the step's own
+    /// text says it all.
+    enum CalibrationStatus: Equatable {
+        /// Framing: waiting to see you.
+        case looking
+        /// Counted seconds left in the step.
+        case counting(Int)
+        /// Get ready: seconds until the slouch step.
+        case startsIn(Int)
+        /// The count is held for this reason.
+        case held(FramingIssue)
+        /// Calibration gave up for this reason.
+        case failed(FramingIssue)
+
+        var isProblem: Bool {
+            switch self {
+            case .held, .failed: true
+            case .looking, .counting, .startsIn: false
+            }
+        }
+    }
+
+    var calibrationStatus: CalibrationStatus? {
+        switch calibrationStep {
+        case .framing: calibrationIssue.map(CalibrationStatus.held) ?? .looking
+        case .comfortable, .slouch: calibrationIssue.map(CalibrationStatus.held) ?? .counting(calibrationLeft)
+        case .getReady: .startsIn(calibrationLeft)
+        case .failed: .failed(calibrationFailure ?? .notSeen)
+        case .slouchUnclear, .done: nil
+        }
     }
 
     var timingLabel: String {
@@ -246,6 +289,10 @@ final class AppModel {
     @ObservationIgnored private(set) lazy var panels = PanelController(model: self)
     @ObservationIgnored private let chimePlayer = Chime()
     @ObservationIgnored private let speech = AVSpeechSynthesizer()
+    /// Calibration's spoken lines (system voice), one at a time.
+    @ObservationIgnored private let voice = CalibrationVoice()
+    /// An issue went to speech since the count last ran, so its clearing earns a "Got it".
+    @ObservationIgnored private var issueSpoken = false
     @ObservationIgnored private var backNoteToken = 0
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var lastTick = CACurrentMediaTime()
@@ -534,6 +581,26 @@ final class AppModel {
         perform(.recalibrate)
     }
 
+    /// Calibration "Try again": the slouch once more after a slouch it barely saw, or the whole
+    /// Calibration again after it gave up. The user acted, so whatever was being said stops.
+    func calibrationTryAgain() {
+        voice.stop()
+        perform(calibrationStep == .slouchUnclear ? .slouchAgain : .retryCalibration)
+    }
+
+    /// Calibration "Use standard lines" after a slouch it barely saw.
+    func useStandardLines() {
+        voice.stop()
+        perform(.useStandardLines)
+    }
+
+    /// Calibration "Keep my old baseline": back to monitoring with the Baseline it was replacing.
+    func keepOldBaseline() {
+        voice.stop()
+        perform(.cancelCalibration)
+        announceLastLog() // "Kept your old baseline."
+    }
+
     func toggleWhy() { whyExpanded.toggle() }
 
     func setLaunchAtLogin(_ on: Bool) { launchAtLogin = LaunchAtLogin.set(on) }
@@ -601,6 +668,7 @@ final class AppModel {
     /// The global hotkey: the current prompt's primary action, or open the main window.
     func primaryAction() {
         if scenePrompt != nil { rebaseline(); return }
+        if mode == .calibrating, calibrationStep == .failed || calibrationStep == .slouchUnclear { calibrationTryAgain(); return }
         switch shownLevel {
         case 1, 2: respond(.dismissNudge)
         case 3: startBreak()
@@ -659,6 +727,7 @@ final class AppModel {
             if sparkline.count > 240 { sparkline.removeFirst(sparkline.count - 240) }
         }
         set(\.landmarks, now - snap.at <= 1.0 ? session.subject : nil)
+        set(\.face, now - snap.at <= 1.0 ? session.face : nil)
         set(\.frameAspect, snap.aspect)
         set(\.framesRead, snap.framesRead)
         set(\.inferenceMs, (snap.msRolling * 100).rounded() / 100)
@@ -713,13 +782,19 @@ final class AppModel {
                     if self.shownLevel == 0 { self.panels.hidePrompts() }
                 }
             case .calibrationStep(let step):
-                speak(Copy.calibrationSpeech(step, rebaseline: session.calibrator.kind == .rebaseline))
-                if step == .done, session.calibrator.kind == .full, let b = session.detector?.base {
-                    setupHint = SetupHint.from(b)
-                    if let hint = setupHint, !autopilot { announceSetupHint(Copy.setupHint(hint)) }
-                } else if step == .comfortable {
-                    setupHint = nil
+                calibrationStepBegan(step)
+            case .calibrationIssue(let issue):
+                if let issue {
+                    issueSpoken = true
+                    speak(Copy.framingIssue(issue), .issue)
+                } else {
+                    voice.dropIssue()
+                    // In the framing step "Got you" follows at once, so "Got it" would only repeat it.
+                    if issueSpoken && session.calibrator.step != .framing { speak(Copy.calibrationGotIt, .gotIt) }
+                    issueSpoken = false
                 }
+            case .calibrationCue(let cue):
+                speak(Copy.calibrationCue(cue), .cue)
             case .backgroundReference:
                 pipeline.requestBackgroundReference()
             case .scenePrompt(let prompt):
@@ -774,11 +849,19 @@ final class AppModel {
         set(\.baseline, d?.base)
         set(\.geometry, session.geometry)
         set(\.promptPosture, session.policy.posture)
-        set(\.calibrationSeconds, session.calibrator.t)
-        set(\.calibrationTotal, session.calibrator.total)
-        set(\.calibrationStep, session.calibrator.step)
-        set(\.rebaselining, session.calibrator.kind == .rebaseline)
-        set(\.steadySamples, session.calibrator.steady)
+        let cal = session.calibrator
+        set(\.calibrationProgress, cal.progress)
+        set(\.calibrationTotal, cal.total)
+        set(\.calibrationStep, cal.step)
+        set(\.calibrationLeft, max(0, Int((cal.stepSeconds - cal.counted - 1e-9).rounded(.up))))
+        set(\.calibrationIssue, cal.issue)
+        set(\.calibrationFailure, cal.failure)
+        set(\.slouchSeen, cal.slouchSeen)
+        // The same test the calibrator counts with, on a frame no older than a second (Session's rule).
+        let seen = landmarks != nil ? session.geometry : nil
+        set(\.calibrationCounts, cal.step == .slouch ? BaselineCalibrator.readable(seen) : BaselineCalibrator.steady(seen))
+        set(\.canKeepOldBaseline, session.mode == .calibrating && session.detector != nil)
+        set(\.rebaselining, cal.kind == .rebaseline)
         set(\.scenePrompt, session.scene.prompt)
         set(\.someoneNear, session.someoneNear)
         set(\.someoneElse, session.someoneElse)
@@ -811,6 +894,8 @@ final class AppModel {
         } else if old == .calibrating {
             // A full calibration with a setup tip keeps its window on the Done step until OK.
             if setupHint == nil || autopilot { dismissWindow?("calibration") }
+            // Paused or switched off mid-step: the instruction no longer applies. (Done keeps talking.)
+            if mode != .monitoring { voice.stop() }
         }
         if mode == .monitoring, pendingRebaseline {
             DispatchQueue.main.async { [weak self] in
@@ -855,12 +940,29 @@ final class AppModel {
         if self[keyPath: key] != value { self[keyPath: key] = value }
     }
 
-    /// Calibration steps are spoken: by VoiceOver when it's running, else by the system voice
-    /// (on-device; skipped in Autopilot runs).
-    /// The Done step's setup tip: VoiceOver announcement, plus the system voice when VoiceOver is off.
+    /// A Calibration step began: say its instruction, and keep the window and setup tip in step.
+    private func calibrationStepBegan(_ step: BaselineCalibrator.Step) {
+        let cal = session.calibrator
+        speak(Copy.calibrationSpeech(step, rebaseline: cal.kind == .rebaseline, seen: cal.slouchSeen, failure: cal.failure), .step)
+        switch step {
+        case .framing:
+            setupHint = nil
+            issueSpoken = false
+        case .done:
+            if cal.kind == .full, let b = session.detector?.base {
+                setupHint = SetupHint.from(b)
+                if let hint = setupHint, !autopilot { announceSetupHint(Copy.setupHint(hint)) }
+            }
+        case .slouchUnclear, .failed:
+            // These wait on a button: bring the window back if it was closed.
+            openWindow?("calibration")
+        case .comfortable, .getReady, .slouch: break
+        }
+    }
+
+    /// The Done step's setup tip: VoiceOver announcement, or the system voice after the Done line.
     private func announceSetupHint(_ text: String) {
-        announce(text, priority: .medium)
-        if !NSWorkspace.shared.isVoiceOverEnabled { speech.speak(AVSpeechUtterance(string: text)) }
+        if NSWorkspace.shared.isVoiceOverEnabled { announce(text, priority: .medium) } else { voice.say(text, .step) }
     }
 
     /// Calibration Done step "OK": drops the tip and closes the window that was kept open for it.
@@ -869,12 +971,20 @@ final class AppModel {
         dismissWindow?("calibration")
     }
 
-    private func speak(_ text: String) {
+    /// Calibration is spoken: by VoiceOver when it's running, else by the system voice (on device;
+    /// skipped in Autopilot runs). `CalibrationVoice` keeps instructions whole and drops a cue
+    /// that would talk over something; with VoiceOver, priority does the same job: an instruction
+    /// interrupts, an issue queues behind it, a cue or "Got it" gives way.
+    private func speak(_ text: String, _ kind: CalibrationVoice.Kind) {
         if NSWorkspace.shared.isVoiceOverEnabled {
-            announce(text, priority: .high)
+            let priority: NSAccessibilityPriorityLevel = switch kind {
+            case .step: .high
+            case .issue: .medium
+            case .gotIt, .cue: .low
+            }
+            announce(text, priority: priority)
         } else if !autopilot {
-            speech.stopSpeaking(at: .immediate)
-            speech.speak(AVSpeechUtterance(string: text))
+            voice.say(text, kind)
         }
     }
 

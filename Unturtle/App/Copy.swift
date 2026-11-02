@@ -76,33 +76,108 @@ enum Copy {
     static let cameraDenied = "Unturtle can't see the camera because access is turned off in System Settings. Turn on Unturtle under Privacy & Security → Camera, then try again."
     static let openCameraSettings = "Open Camera settings"
 
-    // Calibration: two steps, spoken (DECISIONS 23)
+    // Calibration: a framing check, then two spoken steps that count only while Unturtle can see
+    // you (DECISIONS 23, 55, 56). Spoken in the first person, like the voice that says them.
     static func calibrationTitle(_ step: BaselineCalibrator.Step, rebaseline: Bool) -> String {
-        if rebaseline { return "Sit comfortably for 10 seconds" }
         switch step {
-        case .comfortable: return "Sit the way you work when you're comfortable"
-        case .getReady: return "Next: your usual slouch"
-        case .slouch, .done: return "Now slouch the way you usually do"
+        case .framing: "Let's find you"
+        case .comfortable: rebaseline ? "Sit comfortably for 10 seconds" : "Sit the way you work when you're comfortable"
+        case .getReady: "Next: your usual slouch"
+        case .slouch: "Now slouch the way you usually do"
+        case .slouchUnclear: "I barely saw a change"
+        case .done: "Done"
+        case .failed: "I couldn't see you clearly"
         }
     }
-    static func calibrationBody(_ step: BaselineCalibrator.Step, rebaseline: Bool) -> String {
-        if rebaseline { return "The camera's view changed, so Unturtle needs a fresh look at you. Your lines stay as they are." }
+    static func calibrationBody(_ step: BaselineCalibrator.Step, rebaseline: Bool, seen: [Posture]) -> String {
         switch step {
-        case .comfortable: return "Hold it for 20 seconds. This becomes your baseline. It isn't a \"correct\" posture, just yours."
-        case .getReady: return "In a moment, slouch the way you end up after a long stretch of work."
-        case .slouch, .done: return "Lean in, let your head drop, sink a little. Hold it for 10 seconds. This shows Unturtle how far your own slouch goes."
+        case .framing:
+            rebaseline
+                ? "The camera's view changed, so I need a fresh look at you. Sit as you usually work, facing the screen."
+                : "Sit as you usually work, facing the screen. I start once I can see your head and both shoulders."
+        case .comfortable:
+            rebaseline
+                ? "Hold it for 10 seconds. Your lines stay as they are."
+                : "Hold it for 20 seconds. This becomes your baseline. It isn't a \"correct\" posture, just yours."
+        case .getReady: "In a moment, let your head drop, lean toward the screen and sink a little, the way you end up after a long stretch of work."
+        case .slouch: "Hold it for 10 seconds. This shows me how far your own slouch goes."
+        case .slouchUnclear: "Try once more, a bit further? Or use standard lines: \"Not slouching\" on a nudge loosens one."
+        case .done:
+            rebaseline ? "Your lines stay as they are."
+                : seen.isEmpty ? "I'm using standard lines. If a nudge comes when you're not slouching, choose \"Not slouching\" and that line loosens."
+                : "In your slouch I saw \(slouchList(seen)). Unturtle nudges you about halfway to it."
+        case .failed: "After a minute without a clear view, I stopped. Fix the problem below, then choose Try again."
         }
     }
-    /// What the voice (or VoiceOver) says as each step begins.
-    static func calibrationSpeech(_ step: BaselineCalibrator.Step, rebaseline: Bool) -> String {
-        if rebaseline { return step == .done ? "Done. Thanks." : "Sit comfortably for 10 seconds." }
+    /// What the voice (or VoiceOver) says as each step begins. Comfortable always follows the
+    /// framing step, so it opens with "Got you".
+    static func calibrationSpeech(_ step: BaselineCalibrator.Step, rebaseline: Bool, seen: [Posture], failure: FramingIssue?) -> String {
         switch step {
-        case .comfortable: return "Sit the way you work when you're comfortable, and hold it for 20 seconds."
-        case .getReady: return "Good. In a moment, slouch the way you usually do."
-        case .slouch: return "Now slouch the way you usually do, and hold it for 10 seconds."
-        case .done: return "Done. Sit comfortably again."
+        case .framing: rebaseline ? "Let's find you again. Sit as you usually work, facing the screen." : "Let's find you. Sit as you usually work, facing the screen."
+        case .comfortable: rebaseline ? "Got you. Sit comfortably for 10 seconds." : "Got you. Sit the way you work when you're comfortable, and hold it for 20 seconds."
+        case .getReady: "Good. Next, your usual slouch. Let your head drop, lean toward the screen, and sink a little."
+        case .slouch: "Now slouch, and hold it for 10 seconds."
+        case .slouchUnclear: "I barely saw a change. Try once more, a bit further?"
+        case .done:
+            rebaseline ? "Done. Thanks."
+                : seen.isEmpty ? "Done. I'm using standard lines. Choosing Not slouching on a nudge loosens one. Sit comfortably again."
+                : "Done. I saw \(slouchList(seen)). Sit comfortably again."
+        case .failed: "I've stopped: I couldn't see you clearly for a minute. \(framingIssue(failure ?? .notSeen)) Then choose Try again."
         }
     }
+    /// What's holding the count, spoken and shown. Left and right are the user's own.
+    static func framingIssue(_ i: FramingIssue) -> String {
+        switch i {
+        case .notSeen: "I can't see you. Sit in front of the screen."
+        case .handsUp: "Rest your hands down for a moment."
+        case .moveLeft: "Move a little to your left."
+        case .moveRight: "Move a little to your right."
+        case .tooClose: "You're very close. Sit back a little."
+        // A lid tilted back points the camera up and drops the shoulders out of view; toward you brings them in.
+        case .shouldersLow: "I can see your face, but not your shoulders. Tilt the screen toward you a little, or sit back."
+        case .unclear: "I can't see your shoulders clearly. More light in front of you can help."
+        }
+    }
+    /// After an issue the user heard, once the count runs again.
+    static let calibrationGotIt = "Got it."
+    static func calibrationCue(_ c: BaselineCalibrator.Cue) -> String {
+        switch c {
+        case .halfway: "Halfway."
+        case .countdown(3): "Three."
+        case .countdown(2): "Two."
+        case .countdown(1): "One."
+        case .countdown(let n): "\(n)."
+        }
+    }
+    /// What the slouch moved, as the done step says it ("your head dropping").
+    static func slouchSeen(_ p: Posture) -> String {
+        switch p {
+        case .headDrop: "your head dropping"
+        case .leanIn: "leaning in"
+        case .sink: "sinking in your chair"
+        case .sideLean: "leaning to one side"
+        }
+    }
+    /// "your head dropping", "your head dropping and leaning in", "a, b and c".
+    static func slouchList(_ seen: [Posture]) -> String {
+        let words = seen.map(slouchSeen)
+        guard words.count > 1 else { return words.first ?? "" }
+        return words.dropLast().joined(separator: ", ") + " and " + words.last!
+    }
+    // The status line (Calibration window, dashboard card, menu bar)
+    static func calibrationStatus(_ s: AppModel.CalibrationStatus) -> String {
+        switch s {
+        case .looking: "Looking for you…"
+        case .counting(let left): "Counting… \(left) s left"
+        case .startsIn(let left): "Slouch starts in \(left) s"
+        case .held(let i), .failed(let i): framingIssue(i)
+        }
+    }
+    static let calibrationProgress = "Calibration progress"
+    static func percent(_ fraction: Double) -> String { "\(Int((fraction * 100).rounded(.down))) percent" }
+    static let tryAgain = "Try again"
+    static let useStandardLines = "Use standard lines"
+    static let keepOldBaseline = "Keep my old baseline"
 
     // Today
     static let todayTitle = "Today"

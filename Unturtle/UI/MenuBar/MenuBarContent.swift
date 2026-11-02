@@ -12,11 +12,7 @@ struct MenuBarContent: View {
             }
 
             if model.mode == .calibrating {
-                VStack(alignment: .leading, spacing: 6) {
-                    ProgressView(value: model.calibrationFraction).tint(Theme.green)
-                    Text(model.calibrationText).font(Theme.digits(11)).foregroundStyle(Theme.secondaryText)
-                }
-                .accessibilityElement(children: .combine)
+                SharedCalibrationProgress(model: model, size: 12)
             } else {
                 HStack(alignment: .firstTextBaseline) {
                     Text(Copy.currentSit).font(Theme.body(13)).foregroundStyle(Theme.secondaryText)
