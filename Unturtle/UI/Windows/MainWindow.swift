@@ -88,10 +88,7 @@ struct MainWindow: View {
             Text(Copy.calibratingHeading).font(Theme.heading(13)).foregroundStyle(Theme.secondaryText)
             Text(Copy.calibrationTitle(model.calibrationStep, rebaseline: model.rebaselining))
                 .font(Theme.title(22)).fixedSize(horizontal: false, vertical: true)
-            ProgressView(value: model.calibrationFraction).tint(Theme.green)
-                .accessibilityLabel("Calibration progress")
-                .accessibilityValue("\(Int(model.calibrationFraction * 100)) percent")
-            Text(model.calibrationText).font(Theme.digits(12)).foregroundStyle(Theme.secondaryText)
+            SharedCalibrationProgress(model: model)
         }
         .padding(Theme.l)
         .frame(maxWidth: .infinity, alignment: .leading)

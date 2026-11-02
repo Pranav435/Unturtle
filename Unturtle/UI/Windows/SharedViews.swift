@@ -139,6 +139,48 @@ struct SharedDriftReadout: View {
     }
 }
 
+/// Calibration's progress bar and status line: "Counting… 12 s left", or what's holding the
+/// count with a warning sign. Shared by the Calibration window, the dashboard card and the menu bar.
+struct SharedCalibrationProgress: View {
+    let model: AppModel
+    var size: CGFloat = 13
+
+    /// The Status pill's amber.
+    static let amber = Color(red: 0.79, green: 0.60, blue: 0.18)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ProgressView(value: model.calibrationFraction)
+                .tint(Theme.green)
+                .accessibilityLabel(Copy.calibrationProgress)
+                .accessibilityValue(Copy.percent(model.calibrationFraction))
+            if let status = model.calibrationStatus {
+                Label {
+                    Text(Copy.calibrationStatus(status))
+                        .foregroundStyle(status.isProblem ? Theme.ink : Theme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: Self.symbol(status))
+                        .foregroundStyle(status.isProblem ? Self.amber : Theme.secondaryText)
+                }
+                .font(Theme.digits(size))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Copy.calibrationStatus(status))
+                .accessibilityAddTraits(.updatesFrequently)
+            }
+        }
+    }
+
+    private static func symbol(_ s: AppModel.CalibrationStatus) -> String {
+        switch s {
+        case .looking: "viewfinder"
+        case .counting: "checkmark.circle"
+        case .startsIn: "hourglass"
+        case .held, .failed: "exclamationmark.triangle.fill"
+        }
+    }
+}
+
 /// Mirrors the active panel's buttons by `shownLevel`, so the prompt can be answered from here.
 struct SharedPromptSection: View {
     let model: AppModel
