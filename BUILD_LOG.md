@@ -298,3 +298,27 @@ Started Mon 2 Nov 2026. Grill as MCQs (21 answered decisions, the rest defaulted
   - The signature is valid, with team `UKGCS25ZFJ`.
   - Registered with Launch Services.
 - **Not launched:** the user launches it first.
+
+# Phase 4: coached calibration and a clearer Break room
+
+Mon 2 Nov 2026, after the user's first real-camera run. Calibration often showed "0 steady samples" while they sat straight, and the Break room was unclear. Reach overhead and shrugs/rolls weren't picked up. Grill as MCQs (`DECISIONS.md` 55–65). Branch `phase4-coaching` off `phase3`.
+
+| Agent | Task | Outcome |
+|---|---|---|
+| Opus | Core: framing check, counted calibration, issues, cues, slouch check, give-up; lenient move checks, fix hints, `MoveJudge`, Up next, countdown (TDD) | 247 tests green. |
+| stock clips | Vision on six free Pexels stretching clips (keypoints only) → `docs/research/stock-clips-vision.md` | Found the yaw sign backwards since Phase 3. Raised or crossed arms dim the shoulders. Cross-body labels swap. No exercise-shrug footage. |
+| App: calibration | Calibration window, "what I see" diagram, `CalibrationVoice` speech queue, buttons | Merged clean. Corrected "tilt the screen back" to "toward you". |
+| App: Break room | Steps card, fix hint, big count, Watch panel, Up next card, cue tones, 20 Hz analysis | Merged clean. Opus then exposed `counting`/`phaseTime` in Core so the room stops rebuilding them. |
+
+- **Move checks tuned on the clip CSVs:** `unturtle-replay --moves Fixtures/moves` passes all 44 labelled spans: tilts, turns, overhead, hands behind head and cross-body each match, and nothing matches while seated. The first run failed 12 spans; the fixes are listed in `DECISIONS.md` Phase 4 sub-decisions.
+- **Gates:**
+  - `swift test`: 247 passed.
+  - `unturtle-replay --clip`: pass.
+  - Release build: no Swift warnings.
+  - Autopilot `-demo 1 -speed 30 -calSpeed 4 -autopilot 1` (Release): `AUTOPILOT pass`, `INFERENCE_MS_AVG 18.76`. User approved this run.
+- **Installed:** Release to `/Applications/Unturtle.app` with `ditto --norsrc --noextattr --noqtn`. `codesign --verify --strict` valid, team `UKGCS25ZFJ`, entitlements exactly sandbox + camera, registered with Launch Services. Not launched.
+- **Not verified, needs a person:**
+  - a real-camera calibration;
+  - real shrugs and rolls (the thresholds are estimates);
+  - the Break room layout and tone levels;
+  - VoiceOver on the new calibration window and HUD.
