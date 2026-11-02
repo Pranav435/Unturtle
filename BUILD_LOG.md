@@ -240,8 +240,29 @@ Started Mon 2 Nov 2026. Grill as MCQs (21 answered decisions, the rest defaulted
 |---|---|---|---|
 | research: break psychology | Sonnet | Compliance levers, music, desk moves, camera checkability, safe claims → `docs/research/break-psychology.md` | Done. Little direct evidence on compliance; reminder fatigue is the firm finding; 14 moves mapped to camera signals. |
 | research: utility features | Sonnet | Features that make break/posture apps worth keeping; macOS feasibility → `docs/research/utility-features.md` | Done. Sitting-time prompts have the best evidence; wrong-moment interruptions are the top uninstall reason; mic-in-use works sandboxed with no entitlement. |
-| doc: unturtle_final.pdf | Sonnet | Full product and architecture reference in Typst, PDF/UA-1 | running |
-| A1 moves | Sonnet | Move library, MoveCheck, Ghost, Routines, GuidedBreak (TDD) | running |
-| A2 session | Sonnet | SittingClock, DayLog, WorkHours, SetupHint, budget and call holds, Session wiring, today-only history (TDD) | running |
-| B break room | Sonnet | Break room, mirror with segmentation, Ghost overlay, BreakMusic, InvitePanel | running |
-| C shell | Sonnet | Native look, Today dashboard, Settings tabs, menu bar, CallMonitor, camera picker | running |
+| doc: unturtle_final.pdf | Sonnet | Full product and architecture reference in Typst, PDF/UA-1 | Done: 23 pages, compiles under ua-1. Opus checked the 8 pages it hadn't viewed. Flagged the routine-length contradiction (fixed: at most 5 moves). |
+| A1 moves | Sonnet | Move library, MoveCheck, Ghost, Routines, GuidedBreak (TDD) | Done: +40 tests, 147 green in its worktree. Roll/yaw signs are assumptions (`MoveCheck.rollSignLeft`, `yawSignLeft`). |
+| A2 session | Sonnet | SittingClock, DayLog, WorkHours, SetupHint, budget and call holds, Session wiring, today-only history (TDD) | Done: 161 green, 8 break-flow tests disabled until A1 merged. Opus enabled them; one had a batch-timing assumption, fixed. Replay pass. |
+| B break room | Sonnet | Break room, mirror with segmentation, Ghost overlay, BreakMusic, InvitePanel | Done: builds. Opus integrated; the first screenshots showed a crude wireframe Ghost and an empty room in Demo mode (the clip played her leaving), so a polish agent followed and the demo director was changed. |
+| C shell | Sonnet | Native look, Today dashboard, Settings tabs, menu bar, CallMonitor, camera picker | Done: builds, demo autopilot passed. Looked at the dashboard only (dark). |
+| polish: Ghost + HUD | Sonnet | Filled Ghost figure, user skeleton, HUD layout, hold-complete moment, keyboard focus | running |
+| review: Phase 3 diff | Sonnet | code-review medium + spec + privacy + concurrency over `8f1d463..10a15fa` | running |
+
+## Phase 3 integration (Opus)
+
+- Merged C, B, A1 and A2 in that order; no conflicts (disjoint files).
+- `AppModel` wired to the new Session API:
+  - effects: invite, break events, persist day;
+  - sitting and day state;
+  - calls through CallMonitor;
+  - pause for 30 min / 1 h / until tomorrow;
+  - work hours;
+  - the camera picker, which re-baselines;
+  - the new-day rollover;
+  - VoiceOver announcements for each move, hold, moved-on, Keep going and summary.
+- Demo mode keeps history in memory only.
+- `CameraPreviewView` and the preview slot were deleted, so the camera image reaches the screen only through the Break room mirror.
+- Gates at commit `10a15fa`:
+  - `swift test`: 201 tests passed.
+  - `unturtle-replay`: pass. Clip: leaning in caught after 10.5 s, 0 false prompts while seated.
+  - Autopilot `-demo 1 -speed 30 -calSpeed 4 -autopilot 1`: `AUTOPILOT pass`, exit 0, `INFERENCE_MS_AVG 14.89`.

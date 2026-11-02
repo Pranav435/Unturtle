@@ -4,7 +4,11 @@ Team Unturtled's native Mac build for the INDUX 5.0 finale. Menu bar item plus D
 
 ## What it is
 
-Unturtle watches, through the webcam and on this Mac only, for four ways of slouching compared with your own comfortable posture: your head dropping, leaning in close to the screen, sinking in your chair and leaning to one side. Calibration takes 20 seconds of you sitting comfortably and 10 seconds of your usual slouch, so the lines fit you. When one posture stays past its line for 20 seconds (5 when it's well past), a nudge names it ("You've moved in close"). Sit back up and it says "Back to your baseline". Ignore it and a short ladder of gentle prompts ends in a movement break you confirm yourself. It never locks, dims or blurs the screen. It is a work-habit aid, not a medical device: there is no posture score, and it makes no claim about health outcomes.
+Unturtle watches, through the webcam and on this Mac only, for four ways of slouching compared with your own comfortable posture: your head dropping, leaning in close to the screen, sinking in your chair and leaning to one side. Calibration takes 20 seconds of you sitting comfortably and 10 seconds of your usual slouch, so the lines fit you. When one posture stays past its line for 20 seconds (5 when it's well past), a nudge names it ("You've moved in close"). Sit back up and it says "Back to your baseline". Ignore it and a short ladder of gentle prompts ends in a Break invite that asks for just one 20-second stretch.
+
+Accept, and a full-screen Break room opens on the display you're working on. Your mirrored camera image is shown with the room behind you softened, and a translucent Ghost guide anchored to your shoulders shows each move. Your joints turn green as you match it, and a hold counts only while you're in the pose. After 20 seconds without a match it moves on, so it never traps you. After the first move it asks whether to keep going. Music generated on the Mac follows the moves, and the break ends on a summary you confirm.
+
+A Sitting clock sends the same invite after a long sit (your limit, 20–90 min, default 50); stepping away for 2 minutes resets it. Every kind of invite shares one budget: at most one every 30 minutes. Prompts hold while any app uses the microphone. You can pause for 30 minutes, an hour or until tomorrow, set work hours, and pick a camera. The menu bar shows your current sit, and the main window is a Today dashboard: current sit, today's sitting, longest sit, breaks and a strip of your day. It never locks, dims or blurs the screen; the Break room is one keypress from closing. It is a work-habit aid, not a medical device: there is no posture score, and it makes no claim about health outcomes.
 
 ## Requirements
 
@@ -48,7 +52,7 @@ The window says "stock clip (Pexels 7279471) used as the camera feed" and shows 
 
 ## Keyboard
 
-**⌃⇧U** acts on the current prompt: Dismiss at levels 1–2, Start break at level 3, "I took a break" at level 4. With no prompt it opens the main window. (Not ⌃⌥, which is the VoiceOver modifier.) The "Current prompt" section in the menu bar popover and the main window mirrors every panel button, so everything is reachable without the floating panels.
+**⌃⇧U** acts on the current prompt: Dismiss at levels 1–2, Start at the Break invite, End break in the Break room (Done on its summary). With no prompt it opens the main window. In the Break room: Space skips a move, Esc ends the break (Close on the summary), Return is Continue or Done. Every move, completed hold and the summary are announced to VoiceOver. (Not ⌃⌥, which is the VoiceOver modifier.) The "Current prompt" section in the menu bar popover and the main window mirrors every panel button, so everything is reachable without the floating panels.
 
 ## Privacy
 
@@ -56,8 +60,9 @@ The window says "stock clip (Pexels 7279471) used as the camera feed" and shows 
   `codesign -d --entitlements - --xml build/Build/Products/Debug/Unturtle.app | plutil -p -`
 - No networking code. Check:
   `grep -rEn "URLSession|import Network|NWConnection|CFNetwork|CFSocket" Unturtle Packages/UnturtleCore/Sources` prints nothing. Without the network entitlement, macOS itself blocks outgoing connections.
-- The only file Unturtle writes is `~/Library/Containers/com.unturtled.Unturtle/Data/Library/Application Support/Unturtle/events.json`, while Keep history is on. "Delete my history" removes it. Settings and your baseline numbers live in UserDefaults.
-- Frames never leave the capture queue. Only a small `Landmarks` value (joint positions) reaches the rest of the app. The camera preview is kept in a single slot, filled only while the main window is visible, and overwritten by the next frame.
+- The only file Unturtle writes is `~/Library/Containers/com.unturtled.Unturtle/Data/Library/Application Support/Unturtle/events.json`, holding today only (a record from another day is dropped on load), while Keep history is on. "Delete my history" removes it. Demo mode never reads or writes it. Settings and your baseline numbers live in UserDefaults.
+- Frames never leave the capture queue. Only a small `Landmarks` value (joint positions) reaches the rest of the app. The camera image is shown in one place only: the Break room's mirror, during a break you started, from a single slot that each frame overwrites and that empties when the room closes. Nothing is recorded.
+- The microphone is never opened. Call holds read only whether some app is using an input device (CoreAudio), which needs no permission.
 
 ## Replay tool
 
@@ -80,30 +85,30 @@ Measured on this MacBook Air M4: one Vision request for body pose and face recta
 
 Nothing from the cut list was cut. Not included, by choice or constraint:
 
-- Automatic meeting mode from the microphone. Not chosen in the planning round; meeting mode is a manual toggle.
+- Week trends, streaks and goals, a choice of two routines, a voice coach, Shortcuts actions, a sit-stand mode and an end-of-day notification: considered in the Phase 3 grill and not chosen (`DECISIONS.md` 38, 46, 49, 50).
+- Moves the camera can't check (chin tuck, the 20-20-20 far-look eye rest) are left out (DECISIONS 47).
 - Windows or any non-Mac build (untested).
 - Notarisation. The app is signed with an Apple Development certificate (team `UKGCS25ZFJ`); there is no Developer ID on this Mac, so Gatekeeper will warn on other machines.
 - History CSV export (would need a new entitlement, see `docs/adr/0003-sandbox-no-network.md`).
 
 ## Known issues
 
-- Run the autopilot hands-off: the Break panel takes key focus by design, so a stray Return confirms the break early.
+- Run the autopilot hands-off: the Break room takes key focus by design, so a stray Space or Return acts in it.
+- Move checks have not been tuned on a real person yet. The Vision roll and yaw signs for "your left" are assumptions in `MoveCheck.swift` (`rollSignLeft`, `yawSignLeft`): if neck tilts or head turns read the wrong side on a real camera, flip the constant. The stock clip never stretches, so in Demo mode seated moves time out after 20 s.
 - Prompt panels appear and disappear instantly. The spec's 200 ms fade + 8 pt slide was removed after window animations, interrupted by re-fits, left panels half-transparent or never hidden.
-- Esc in the Break panel does nothing (the spec defines Enter to confirm; Skip is a button).
 - Thresholds are starting points from synthetic scenes and one stock clip, not from recorded sessions with real users (DECISIONS 20). Calibration's slouch step is what fits them to you.
 - "Someone else in your seat" compares face-to-shoulder proportions, ±25%. Two people of similar build look like one user.
 - With a calibration slouch at least twice a posture's line, slouching that far again nudges after 5 s, not 20.
-- Faithful to the prototype, and left as is: turning meeting mode off sets no cooldown; Pause leaves a visible prompt up (its buttons do nothing while paused); no cue when the break countdown reaches 0:00.
+- Faithful to the prototype, and left as is: turning meeting mode off sets no cooldown; Pause leaves a visible prompt up (its buttons do nothing while paused).
 - The app starts monitoring when its first window appears at launch; if no window opens, it waits until a window or the menu bar popover is opened.
-- Today lists the last 7 stored events by 5-minute bucket without a date; an existing history file is still shown while Keep history is off (nothing new is written).
 - If the camera disappears mid-session there is no "camera unavailable" message; calibration keeps restarting with "Couldn't see you clearly".
-- Not verified by the build agents, needs a person (see `scripts/first-run-wizard.sh`): real-webcam smoke test, VoiceOver pass (menu bar item label, Full Keyboard Access focus rings on custom buttons), sleep/lock stopping and resuming the camera (`com.apple.screenIsLocked` is undocumented).
+- Not verified by the build agents, needs a person (see `scripts/first-run-wizard.sh`): real-webcam smoke test, the Break room with a real person (move checks, mirror segmentation cost, music levels), a real call holding prompts, a Continuity Camera switch, VoiceOver pass (menu bar item label, Break room reading order), sleep/lock stopping and resuming the camera (`com.apple.screenIsLocked` is undocumented).
 - Signed with an Apple Development certificate, not notarised: on another Mac, right-click → Open the first time.
 - `xcodebuild` run in place inside ~/Documents can hang in NSFileCoordinator from an agent sandbox; `scripts/build.sh` builds from a mirror.
 
 ## Docs
 
-`DECISIONS.md` (scope; Phase 2 starts at decision 13), `GLOSSARY.md` (terms), `docs/adr/` (why Vision, why rule-based, why no network, why four postures, why seat-spot tracking, why the in-memory thumbnail), `docs/spike-vision-2.md` (what was measured), `BUILD_LOG.md` (how it was built, agents, deviations).
+`DECISIONS.md` (scope; Phase 2 starts at decision 13, Phase 3 at 34), `docs/phase3-design.md` (Phase 3 architecture), `docs/research/` (evidence behind Phase 3), `../unturtle_final.pdf` (the full reference), `GLOSSARY.md` (terms), `docs/adr/` (why Vision, why rule-based, why no network, why four postures, why seat-spot tracking, why the in-memory thumbnail), `docs/spike-vision-2.md` (what was measured), `BUILD_LOG.md` (how it was built, agents, deviations).
 
 ## Team
 

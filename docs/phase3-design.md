@@ -324,3 +324,26 @@ These replace the list in `CLAUDE.md`:
 | Integration | Opus | `App/AppModel.swift`, `App/AutopilotRunner.swift`, docs | autopilot exits 0 through invite → room → keep going → summary → Done |
 
 Each track builds with its own mirror (`UNTURTLE_MIRROR`) so parallel builds don't collide.
+
+## As built: where the code differs from the design above
+
+- **Break room size.** It covers the whole screen (`screen.frame`, menu bar included), not just the visible frame.
+- **Break speed.** `SessionConfig.breakSpeed` sets the Break room's sim speed. Demo mode runs the room in real time so people can follow it; the Autopilot keeps the fast clock.
+- **Rep checks.** `MoveFit` gained `released`: a rep needs the shoulders back down, not just "not matched". `GhostClip.target` is the key furthest from neutral, which Reduce Motion uses.
+- **Sign assumptions.** `MoveCheck.rollSignLeft` and `yawSignLeft` are assumptions until checked on a real camera. `SetupHint` reads a chin-down pitch as positive (the PostureMeter convention).
+- **Standing.** `PostureDetector.stood` is latched, so `Session` keeps its own `standing` flag (shoulders above seated height, cleared when seen back down). It feeds both presence and the Move checks.
+- **Presence during a Break.** The Sitting clock counts nothing during a Break, and the Day strip records `breakTime`. Paused time becomes an `off` segment through `idle(seconds:)` (real mode only).
+- **History.**
+  - `HistoryStore(fileURL:enabled:today:)` holds one `DayRecord { day, events, segments, stats, sittingToday, longestSit }`.
+  - `.persistDay` is emitted every 60 sim-seconds while live, on every break end and on `.newDay`. The App detects the new day (every 5 s) and performs `.newDay`.
+  - Demo mode's day key is `"demo"`, and it never reads or writes the file.
+  - `EventSummary` has optional `matched`/`total` fields rather than a new action case.
+- **Budget details.**
+  - `lastInviteAt` is set whenever an invite shows. A blocked invite waits at its level rather than dropping.
+  - "Take a break now" doesn't touch the budget.
+  - Endurance is tried before the long-sit invite.
+- **Calls.**
+  - `Session.onCall` is the mic-in-use signal ANDed with the "Hold prompts during calls" setting, so the Day strip shows calls only when they held prompts.
+  - CallMonitor doesn't run in Demo mode, so a call while recording a demo can't hold its prompts.
+- **Demo clip.** During a Break, seated moves loop the clip's seated section (the Ghost sits on the actor). A standing move plays her standing up and leaving.
+- **Preview slot.** `CapturePipeline`'s old preview slot and `CameraPreviewView` are gone. The mirror slot is the only path from a frame to the screen.

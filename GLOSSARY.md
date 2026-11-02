@@ -173,3 +173,49 @@ _Avoid_: test mode, simulation
 **Autopilot**:
 A scripted Demo mode run that performs the user's responses itself and checks every step arrives in order.
 _Avoid_: bot, e2e test
+
+## Phase 3: guided breaks and the day
+
+**Break invite**:
+Level 3 of the Ladder, and the one invite the Sitting clock and Endurance also use. It asks for one 20-second move (the tiny first ask) and names why it came (`InviteReason`). At most one every 30 minutes.
+_Avoid_: break suggestion (the Phase 2 name)
+
+**Break room**:
+The full-screen window a Break runs in, on the display you're working on. Your mirrored camera image with the room behind you softened, the Ghost guide over you, the HUD, generated music. The only place the camera image is ever shown.
+
+**Ghost guide**:
+A translucent figure anchored to your shoulders and scaled to you that performs each Move over the mirror. Your joints turn green as they reach its pose.
+
+**Move**:
+One camera-checkable stretch (neck tilt, head turn, shrugs, rolls, hands behind head, cross-body reach, reach overhead, side bend, stand up, stand and reach), held for seconds or done for reps.
+
+**Move check**:
+Whether one frame matches a Move, judged against your own Baseline. A hold counts only while it matches.
+
+**Routine**:
+The 4–5 Moves a Break is made of, chosen by why the invite came. Seated Moves first, the standing Move last, except after a long sit.
+
+**Keep going**:
+The question after the first Move. Continue runs the rest of the Routine; That's enough goes to the summary.
+
+**Moved on**:
+A Move with no match for 20 seconds ends by itself. The camera never traps you.
+
+**Summary**:
+The end of a Break: Moves matched and time on your feet. Done counts the Break; Close counts it as skipped.
+
+**Sitting clock**:
+How long you've sat: the current sit, today's total and the longest sit. Two minutes off your seat in a row, or a confirmed Break, ends the current sit. After your sit limit (20–90 min, default 50) it sends the Break invite.
+
+**Day strip**:
+Today as a bar of sitting, away, break, call and off segments, on the dashboard. Kept for today only.
+
+**Call hold**:
+Prompts held while any app uses a microphone for 10 seconds or more. An invite that comes due waits until a minute after the call.
+
+**Work hours**:
+Optional days and times; outside them the camera is off.
+
+**Setup hint**:
+A one-time note after a full Calibration when your comfortable pose looks well down at the camera or very close to it.
+
