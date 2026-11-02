@@ -26,13 +26,29 @@ final class AppModel {
     /// The level the panels show right now (0 when nothing is up).
     private(set) var shownLevel = 0
     private(set) var detectorState: DetectorState?
-    /// Smoothed drift while the detector is confident (ok / drift), else nil.
-    private(set) var drift: Double?
+    /// The Posture furthest toward its Line, and how far (1 = at the Line), while measuring.
+    private(set) var furthest: Posture?
+    private(set) var furthestScore: Double?
+    /// Why measuring is paused this moment (hand near face, head turned, arms raised).
+    private(set) var freeze: Freeze?
     private(set) var confidence: Double = 0
-    /// The Alert line (0.12, raised 0.02 per False alert).
-    private(set) var alertLine: Double = 0.12
+    /// Lines in force, and the Loosening behind them (Settings).
+    private(set) var lines: [Posture: Double] = [:]
+    private(set) var loosening: [Posture] = []
+    /// The Posture the current prompt names (nil for an Endurance Break suggestion).
+    private(set) var promptPosture: Posture?
+    /// The Nudge reads "Back to your baseline" for 2 s after the user sits up.
+    private(set) var backNote = false
     private(set) var calibrationSeconds: Double = 0
+    private(set) var calibrationTotal: Double = 33
+    private(set) var calibrationStep: BaselineCalibrator.Step = .comfortable
+    /// The 10-second comfortable-only Calibration after the camera moved.
+    private(set) var rebaselining = false
     private(set) var steadySamples = 0
+    /// The Camera moved prompt, while it's up.
+    private(set) var scenePrompt: SceneCheck.Prompt?
+    private(set) var someoneNear = false
+    private(set) var someoneElse = false
     private(set) var breakTracker: BreakTracker?
     /// The Reason under "Why am I seeing this?".
     private(set) var reason = ""
@@ -43,12 +59,12 @@ final class AppModel {
     private(set) var events: [EventSummary] = []
     private(set) var framesRead = 0
     private(set) var inferenceMs: Double = 0
-    /// Last 240 drift samples, one per 80 ms (nil while unsure, away or calibrating).
+    /// The furthest Posture's score (1 = at its Line), one per 80 ms; nil while not measuring.
     private(set) var sparkline: [Double?] = []
     private(set) var baseline: Baseline?
-    /// The latest pose, for the skeleton overlay.
+    /// The tracked user's smoothed pose, for the skeleton overlay.
     private(set) var landmarks: Landmarks?
-    private(set) var features: Features?
+    private(set) var geometry: Geometry?
     /// Width / height of the camera frame.
     private(set) var frameAspect: Double = 4.0 / 3.0
     private(set) var clockLabel = "10:40"
@@ -72,6 +88,13 @@ final class AppModel {
     var edgeGlow: Bool {
         didSet { UserDefaults.standard.set(edgeGlow, forKey: Keys.edgeGlow); syncEdgeGlow() }
     }
+    /// Hold prompts while Someone near (DECISIONS 16).
+    var holdWhenSomeoneNear: Bool {
+        didSet {
+            UserDefaults.standard.set(holdWhenSomeoneNear, forKey: Keys.holdWhenSomeoneNear)
+            perform(.setHoldWhenSomeoneNear(holdWhenSomeoneNear))
+        }
+    }
     /// Change it with `setLaunchAtLogin(_:)`; macOS may refuse.
     private(set) var launchAtLogin: Bool
 
@@ -84,22 +107,34 @@ final class AppModel {
         switch mode {
         case .calibrating: "Monitoring on · calibrating"
         case .monitoring, .breaking:
-            held ? "Meeting mode · prompts held" : mode == .breaking ? "Monitoring on · break" : "Monitoring on"
+            held ? "Meeting mode · prompts held"
+                : mode == .breaking ? "Monitoring on · break"
+                : scenePrompt != nil ? "Monitoring on · camera moved?"
+                : someoneNear && holdWhenSomeoneNear ? "Someone's here · prompts held"
+                : "Monitoring on"
         case .paused: "Paused · camera not read"
         case .consent, .off: "Camera off"
         }
     }
 
-    var stateChip: String { Copy.stateChip(detectorState, calibrating: mode == .calibrating) }
+    var stateChip: String { Copy.stateChip(detectorState, calibrating: mode == .calibrating, freeze: freeze) }
 
-    /// "−16%", "+3%" or "—" (main.js renderSignal).
-    var driftText: String {
-        guard mode != .calibrating, let d = drift else { return "—" }
-        return "\(d > 0 ? "−" : "+")\(abs(Int((d * 100).rounded())))%"
+    /// The furthest Posture as "% of your line" ("60%"), or "—" when not measuring.
+    var furthestText: String {
+        guard mode != .calibrating, let v = furthestScore else { return "—" }
+        return "\(max(0, Int((v * 100).rounded())))%"
     }
 
-    var calibrationFraction: Double { min(1, calibrationSeconds / 20) }
-    var calibrationText: String { "\(min(20, Int(calibrationSeconds))) / 20 s · steady samples \(steadySamples)" }
+    /// Today's counts, in `Copy.statLabels` order.
+    var todayValues: [Int] {
+        let s = stats
+        return [s.prompts, s.corrected, s.breaks, s.snoozed, s.dismissed, s.wrong]
+    }
+
+    var calibrationFraction: Double { min(1, calibrationSeconds / calibrationTotal) }
+    var calibrationText: String {
+        "\(min(Int(calibrationTotal), Int(calibrationSeconds))) / \(Int(calibrationTotal)) s · steady samples \(steadySamples)"
+    }
 
     var timingLabel: String {
         let s = speed.rounded() == speed ? String(Int(speed)) : String(speed)
@@ -136,6 +171,8 @@ final class AppModel {
     @ObservationIgnored private var director = DemoDirectorState()
     @ObservationIgnored private(set) lazy var panels = PanelController(model: self)
     @ObservationIgnored private let chime = Chime()
+    @ObservationIgnored private let speech = AVSpeechSynthesizer()
+    @ObservationIgnored private var backNoteToken = 0
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var lastTick = CACurrentMediaTime()
     @ObservationIgnored private var lastSpark = CACurrentMediaTime()
@@ -148,7 +185,11 @@ final class AppModel {
 
     enum Keys {
         static let sound = "sound", keepHistory = "keepHistory", edgeGlow = "edgeGlow"
-        static let consented = "consented", baseline = "baseline", trigger = "trigger"
+        static let consented = "consented"
+        /// Phase 2 formats (DECISIONS, saved format): a Phase 1 baseline is ignored.
+        static let baseline = "baselineV2", loosening = "loosening", holds = "enduranceHolds"
+        static let holdWhenSomeoneNear = "holdWhenSomeoneNear"
+        static let phase1 = ["baseline", "trigger"]
     }
 
     init() {
@@ -157,11 +198,14 @@ final class AppModel {
         speed = d.double(forKey: "speed") > 0 ? d.double(forKey: "speed") : 1
         calSpeed = d.double(forKey: "calSpeed") > 0 ? d.double(forKey: "calSpeed") : 1
         autopilot = d.bool(forKey: "autopilot")
-        d.register(defaults: [Keys.sound: true, Keys.keepHistory: true, Keys.edgeGlow: false])
+        d.register(defaults: [Keys.sound: true, Keys.keepHistory: true, Keys.edgeGlow: false, Keys.holdWhenSomeoneNear: true])
+        Keys.phase1.forEach { d.removeObject(forKey: $0) }
         let soundOn = d.bool(forKey: Keys.sound)
         sound = soundOn
         keepHistory = d.bool(forKey: Keys.keepHistory)
         edgeGlow = d.bool(forKey: Keys.edgeGlow)
+        let holdNear = d.bool(forKey: Keys.holdWhenSomeoneNear)
+        holdWhenSomeoneNear = holdNear
         launchAtLogin = LaunchAtLogin.isEnabled
 
         var config = SessionConfig()
@@ -170,10 +214,14 @@ final class AppModel {
         config.demo = demo
         config.sound = soundOn
         config.clock = SimClock(demo: demo)
+        config.holdWhenSomeoneNear = holdNear
+        // The stock clip is a fixed camera: no Camera moved checks in Demo mode (ADR 0006).
+        config.sceneChecks = !demo
         if !demo, let data = d.data(forKey: Keys.baseline), let b = try? JSONDecoder().decode(Baseline.self, from: data) {
             config.savedBaseline = b
-            config.savedTrigger = d.object(forKey: Keys.trigger) as? Double
+            config.savedLoosening = (d.stringArray(forKey: Keys.loosening) ?? []).compactMap(Posture.init(rawValue:))
         }
+        if !demo { config.savedHolds = d.array(forKey: Keys.holds) as? [Double] ?? [] }
         session = Session(config: config)
         history = HistoryStore(fileURL: HistoryStore.defaultURL(), enabled: d.bool(forKey: Keys.keepHistory))
 
@@ -185,6 +233,7 @@ final class AppModel {
             video = nil
             pipeline = CapturePipeline(source: CameraFrameSource())
         }
+        pipeline.setBackgroundChecks(enabled: !demo)
         clockLabel = session.label(0)
         events = history.events
         sync()
@@ -246,13 +295,30 @@ final class AppModel {
 
     enum Response { case dismissNudge, notSlouching, later, dismissBreak }
 
+    /// Camera moved prompt: "Re-baseline" (10 s) or "It's fine".
+    func rebaseline() { perform(.rebaseline) }
+    func keepBaseline() {
+        perform(.keepBaseline)
+        announceLastLog()
+    }
+
+    /// Settings: Loosening.
+    func undoLoosening() {
+        perform(.undoLoosening)
+        announceLastLog()
+    }
+    func resetLoosening() {
+        perform(.resetLoosening)
+        announceLastLog()
+    }
+
     /// A prompt button (Nudge or Break suggestion).
     func respond(_ response: Response) {
         switch response {
         case .dismissNudge: perform(.dismissNudge)
         case .notSlouching:
             perform(.falseAlert)
-            announceLastLog() // "Marked as wrong → alert line raised 2 points, on this Mac only."
+            announceLastLog() // "Marked as wrong → head drop line loosened from 12% to 15%, on this Mac only."
         case .later: perform(.later)
         case .dismissBreak: perform(.dismissBreak)
         }
@@ -312,6 +378,7 @@ final class AppModel {
 
     /// The global hotkey: the current prompt's primary action, or open the main window.
     func primaryAction() {
+        if scenePrompt != nil { rebaseline(); return }
         switch shownLevel {
         case 1, 2: respond(.dismissNudge)
         case 3: startBreak()
@@ -351,11 +418,11 @@ final class AppModel {
         if gap > dtReal { session.idle(seconds: gap - dtReal) }
 
         let snap = pipeline.latest()
-        let fresh = now - snap.at <= 1.0
-        let f = fresh ? FeatureExtractor.features(snap.landmarks, gates: session.config.gates) : nil
-        apply(session.tick(features: f, dtReal: dtReal), syncing: false)
+        let (frames, checks) = pipeline.drain()
+        apply(session.tick(frames: frames, background: checks, dtReal: dtReal), syncing: false)
 
-        if let video, let cue = director.director.update(mode: session.mode, detectorState: session.detector?.state,
+        let step = session.mode == .calibrating ? session.calibrator.step : nil
+        if let video, let cue = director.director.update(mode: session.mode, calibrationStep: step, detectorState: session.detector?.state,
                                                  clipTime: video.currentTime, dtReal: dtReal) {
             video.apply(cue)
             director.lastLabel = cue.label
@@ -364,11 +431,11 @@ final class AppModel {
         if now - lastSpark > 0.08, isLive {
             lastSpark = now
             let d = session.detector
-            sparkline.append(d.map { $0.state == .ok || $0.state == .drift } == true && session.mode != .calibrating ? d?.d : nil)
+            let measuring = d.map { $0.state == .ok || $0.state == .drift } == true && session.mode != .calibrating
+            sparkline.append(measuring ? d?.furthest?.score : nil)
             if sparkline.count > 240 { sparkline.removeFirst(sparkline.count - 240) }
         }
-        set(\.landmarks, fresh ? snap.landmarks : nil)
-        set(\.features, f)
+        set(\.landmarks, now - snap.at <= 1.0 ? session.subject : nil)
         set(\.frameAspect, snap.aspect)
         set(\.framesRead, snap.framesRead)
         set(\.inferenceMs, (snap.msRolling * 100).rounded() / 100)
@@ -379,13 +446,45 @@ final class AppModel {
     private func apply(_ effects: [SessionEffect], syncing: Bool = true) {
         for effect in effects {
             switch effect {
-            case .showPrompt(let level):
+            case .showPrompt(let level, let posture):
                 if level == 3 { whyExpanded = false }
+                backNote = false
+                promptPosture = posture
                 panels.show(level: level)
                 panels.relayout()
-                announce(Copy.announcement(level: level), priority: .high)
+                announce(Copy.announcement(level: level, posture: posture), priority: .high)
             case .hidePrompts:
+                backNote = false
                 panels.hidePrompts()
+            case .backToBaseline:
+                // The Nudge turns into the note for 2 s, then goes (DECISIONS 27).
+                backNote = true
+                panels.relayout()
+                announce(Copy.backTitle, priority: .low)
+                backNoteToken += 1
+                let token = backNoteToken
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                    guard let self, self.backNoteToken == token, self.backNote else { return }
+                    self.backNote = false
+                    if self.shownLevel == 0 { self.panels.hidePrompts() }
+                }
+            case .calibrationStep(let step):
+                speak(Copy.calibrationSpeech(step, rebaseline: session.calibrator.kind == .rebaseline))
+            case .backgroundReference:
+                pipeline.requestBackgroundReference()
+            case .scenePrompt(let prompt):
+                if let prompt {
+                    panels.showScene()
+                    announce("\(Copy.sceneTitle(prompt)) \(Copy.sceneBody)", priority: .high)
+                } else {
+                    panels.hideScene()
+                }
+            case .someoneNear(let on):
+                if holdWhenSomeoneNear && mode == .monitoring {
+                    announce(on ? Copy.someoneNearOn : Copy.someoneNearOff, priority: .medium)
+                }
+            case .someoneElse(let on):
+                announce(on ? Copy.someoneElseOn : Copy.someoneElseOff, priority: .medium)
             case .chime:
                 if sound { chime.play() }
             case .toast(let text):
@@ -394,10 +493,13 @@ final class AppModel {
             case .event(let e):
                 history.add(e)
                 events = history.events
-            case .persist(let b, let trigger):
+            case .persist(let b, let loosening):
                 guard !demo else { break }
                 UserDefaults.standard.set(try? JSONEncoder().encode(b), forKey: Keys.baseline)
-                UserDefaults.standard.set(trigger, forKey: Keys.trigger)
+                UserDefaults.standard.set(loosening.map(\.rawValue), forKey: Keys.loosening)
+            case .persistHolds(let holds):
+                guard !demo else { break }
+                UserDefaults.standard.set(holds, forKey: Keys.holds)
             case .signal(let s):
                 announce("\(s.rawValue), done", priority: .medium)
                 panels.relayout()
@@ -415,12 +517,24 @@ final class AppModel {
         set(\.shownLevel, session.shownLevel)
         set(\.detectorState, session.detector?.state)
         let d = session.detector
-        set(\.drift, d.flatMap { $0.state == .ok || $0.state == .drift ? $0.d : nil })
+        let measuring = d.map { $0.state == .ok || $0.state == .drift } == true && session.mode != .calibrating
+        set(\.furthest, measuring ? d?.furthest?.posture : nil)
+        set(\.furthestScore, measuring ? d?.furthest?.score : nil)
+        set(\.freeze, session.mode == .calibrating ? nil : d?.freeze)
         set(\.confidence, d?.conf ?? 0)
-        set(\.alertLine, d?.trigger ?? 0.12)
+        set(\.lines, d.map { det in Dictionary(uniqueKeysWithValues: Posture.allCases.map { ($0, det.line($0)) }) } ?? [:])
+        set(\.loosening, d?.loosening ?? [])
         set(\.baseline, d?.base)
+        set(\.geometry, session.geometry)
+        set(\.promptPosture, session.policy.posture)
         set(\.calibrationSeconds, session.calibrator.t)
+        set(\.calibrationTotal, session.calibrator.total)
+        set(\.calibrationStep, session.calibrator.step)
+        set(\.rebaselining, session.calibrator.kind == .rebaseline)
         set(\.steadySamples, session.calibrator.steady)
+        set(\.scenePrompt, session.scene.prompt)
+        set(\.someoneNear, session.someoneNear)
+        set(\.someoneElse, session.someoneElse)
         set(\.breakTracker, session.breakTracker)
         set(\.reason, session.policy.reason)
         if session.policy.log.count != log.count { log = session.policy.log }
@@ -470,6 +584,17 @@ final class AppModel {
 
     private func set<T: Equatable>(_ key: ReferenceWritableKeyPath<AppModel, T>, _ value: T) {
         if self[keyPath: key] != value { self[keyPath: key] = value }
+    }
+
+    /// Calibration steps are spoken: by VoiceOver when it's running, else by the system voice
+    /// (on-device; skipped in Autopilot runs).
+    private func speak(_ text: String) {
+        if NSWorkspace.shared.isVoiceOverEnabled {
+            announce(text, priority: .high)
+        } else if !autopilot {
+            speech.stopSpeaking(at: .immediate)
+            speech.speak(AVSpeechUtterance(string: text))
+        }
     }
 
     func announce(_ text: String, priority: NSAccessibilityPriorityLevel) {

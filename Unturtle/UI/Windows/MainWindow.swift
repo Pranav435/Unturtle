@@ -69,12 +69,13 @@ struct MainWindow: View {
     }
 
     private var todayRow: some View {
-        let s = model.stats
-        let values = [s.prompts, s.breaks, s.snoozed, s.dismissed, s.wrong]
+        let values = model.todayValues
         return VStack(alignment: .leading, spacing: Theme.s) {
             Text(Copy.todayTitle).font(Theme.mono(11, .bold)).foregroundStyle(Theme.muted).textCase(.uppercase)
-            HStack(alignment: .top, spacing: Theme.s) {
-                ForEach(0..<5, id: \.self) { i in
+            // Two rows of three: six labels side by side break words in this column.
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.s, alignment: .topLeading), count: 3),
+                      alignment: .leading, spacing: Theme.s) {
+                ForEach(0..<values.count, id: \.self) { i in
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(values[i])").font(Theme.mono(22, .bold))
                         Text(Copy.statLabels[i]).font(Theme.body(10.5)).foregroundStyle(Theme.muted)

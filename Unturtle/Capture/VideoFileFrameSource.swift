@@ -55,6 +55,9 @@ nonisolated final class VideoFileFrameSource: FrameSource, @unchecked Sendable {
         }
     }
 
+    /// The stock clip is pulled at a fixed 30 Hz.
+    func setFrameRate(_ fps: Double) {}
+
     func apply(_ cue: DemoCue) {
         queue.async { [self] in
             if let s = cue.seek { seek(s) }

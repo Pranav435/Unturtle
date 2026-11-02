@@ -23,7 +23,7 @@ public struct DemoDirector: Sendable {
 
     public init() {}
 
-    private enum Phase { case calibrating, monitoring, breaking }
+    private enum Phase: Equatable { case calibrating, slouchStep, monitoring, breaking }
     private var phase: Phase?
     private var hadBreak = false
     private var awayTimer = 0.0
@@ -31,16 +31,18 @@ public struct DemoDirector: Sendable {
     private var leanLabelSent = false
 
     /// Call every tick. Returns a cue only when the clip should change.
-    /// - Calibrating: seek 0.3, no loop, "stock clip (Pexels 7279471) used as the camera feed".
+    /// - Calibrating, comfortable step: seek 0.3, no loop, "stock clip (Pexels 7279471) used as the camera feed".
+    /// - Calibrating, get-ready and slouch steps: seek 11.2, loop [11.2, 18.2], "stock clip · leaning-in section stands in for your slouch".
     /// - Monitoring before the first break: loop [11.2, 18.2] (no seek; it plays into it);
     ///   label "stock clip · leaning-in section looped to stand in for minutes" once clipTime > 11.2.
     /// - Break: seek 18.2, no loop, "stock clip · she stands up and leaves".
     /// - Break with detector away for 2.6 s real: seek 0.3, loop [0.3, 9.0], "stock clip restarted · back at the desk".
     /// - Monitoring after a break: keep the [0.3, 9.0] loop (no cue).
-    public mutating func update(mode: SessionMode, detectorState: DetectorState?, clipTime: Double, dtReal: Double) -> DemoCue? {
+    public mutating func update(mode: SessionMode, calibrationStep: BaselineCalibrator.Step? = nil, detectorState: DetectorState?,
+                                clipTime: Double, dtReal: Double) -> DemoCue? {
         let now: Phase
         switch mode {
-        case .calibrating: now = .calibrating
+        case .calibrating: now = calibrationStep == .getReady || calibrationStep == .slouch ? .slouchStep : .calibrating
         case .monitoring: now = .monitoring
         case .breaking: now = .breaking
         default: return nil
@@ -55,6 +57,11 @@ public struct DemoDirector: Sendable {
             hadBreak = false
             restarted = false
             return DemoCue(seek: Self.calibrationStart, loop: nil, label: "stock clip (Pexels 7279471) used as the camera feed")
+        case .slouchStep:
+            guard entered else { return nil }
+            leanLabelSent = true
+            return DemoCue(seek: Self.leanLoop.lowerBound, loop: Self.leanLoop,
+                           label: "stock clip \u{00B7} leaning-in section stands in for your slouch")
         case .breaking:
             if entered {
                 hadBreak = true

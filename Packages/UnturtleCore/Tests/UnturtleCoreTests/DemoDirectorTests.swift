@@ -9,6 +9,17 @@ import Testing
         #expect(d.update(mode: .calibrating, detectorState: nil, clipTime: 1, dtReal: 0.03) == nil)
     }
 
+    @Test func theSlouchStepPlaysTheLeaningInSection() {
+        var d = DemoDirector()
+        _ = d.update(mode: .calibrating, calibrationStep: .comfortable, detectorState: nil, clipTime: 0, dtReal: 0.03)
+        let c = d.update(mode: .calibrating, calibrationStep: .getReady, detectorState: nil, clipTime: 5, dtReal: 0.03)
+        #expect(c == DemoCue(seek: 11.2, loop: 11.2...18.2, label: "stock clip \u{00B7} leaning-in section stands in for your slouch"))
+        #expect(d.update(mode: .calibrating, calibrationStep: .slouch, detectorState: nil, clipTime: 12, dtReal: 0.03) == nil)
+        // Monitoring keeps looping the leaning-in section.
+        let m = d.update(mode: .monitoring, detectorState: .ok, clipTime: 13, dtReal: 0.03)
+        #expect(m?.seek == nil && m?.loop == 11.2...18.2)
+    }
+
     @Test func monitoringBeforeBreakLoopsLeanSectionAndRelabelsPast11_2() {
         var d = DemoDirector()
         _ = d.update(mode: .calibrating, detectorState: nil, clipTime: 0, dtReal: 0.03)

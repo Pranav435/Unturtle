@@ -59,17 +59,15 @@ struct InsideCameraOverlay: View {
             let c = P(j)
             ctx.fill(Path(ellipseIn: CGRect(x: c.x - 5, y: c.y - 5, width: 10, height: 10)), with: .color(col))
         }
-        // Baseline ghost: where the head sat during calibration ("yours") vs now.
-        guard let f = model.features, f.plausible, let b = model.baseline,
-              ok(.leftShoulder), ok(.rightShoulder) else { return }
-        // neck is (shoulder-mid y − ear y) / shoulder width in frame-normalised units, so the
-        // vertical offset in view points is neck × sw × (frame height in points). This puts "now"
-        // exactly at ear height and "yours" where the ears sat during calibration.
+        // Baseline ghost: where the nose sat over the shoulders during calibration ("yours") vs now.
+        // headNose is in scale units (face heights) above the shoulders, so in view points it is
+        // headNose × scale × (frame height in points), measured up from today's shoulders.
+        guard let geo = model.geometry, let b = model.baseline, let ref = b.refs.headNose, let scale = b.scale(geo),
+              ok(.leftShoulder), ok(.rightShoulder), ok(.nose) else { return }
         let l = P(.leftShoulder), r = P(.rightShoulder)
         let midY = (l.y + r.y) / 2
-        let unitY = f.sw * vh * s
         func clampY(_ y: CGFloat) -> CGFloat { min(max(y, 6), size.height - 6) }
-        let yBase = clampY(midY - b.neck * unitY), yNow = clampY(midY - f.neck * unitY)
+        let yBase = clampY(midY - ref * scale * vh * s), yNow = clampY(P(.nose).y)
         // Only joints Vision actually found (a missing joint sits at x 0, y 1).
         let xs = [Landmarks.Joint.leftEar, .rightEar, .nose].filter(ok).map { P($0).x }
         guard let xmax = xs.max() else { return }
@@ -79,16 +77,25 @@ struct InsideCameraOverlay: View {
         var n = Path(); n.move(to: CGPoint(x: x, y: yNow)); n.addLine(to: CGPoint(x: x + 60, y: yNow))
         ctx.stroke(n, with: .color(col), style: StrokeStyle(lineWidth: 3, lineCap: .round))
         let font = Font.system(size: 12, weight: .semibold, design: .monospaced)
+        // Keep the two labels apart when the lines nearly meet.
+        // Keep the two labels apart when the lines nearly meet, on whichever side has room.
+        let apart: CGFloat = 15, gap = yNow - yBase
+        var yLabelNow = yNow
+        if abs(gap) < apart {
+            let up = yBase - apart, down = yBase + apart
+            yLabelNow = (gap < 0 && up >= 6) || down > size.height - 6 ? up : down
+        }
         ctx.draw(Text("yours").font(font).foregroundStyle(.white), at: CGPoint(x: x + 66, y: yBase), anchor: .leading)
-        ctx.draw(Text("now").font(font).foregroundStyle(col), at: CGPoint(x: x + 66, y: yNow), anchor: .leading)
+        ctx.draw(Text("now").font(font).foregroundStyle(col), at: CGPoint(x: x + 66, y: yLabelNow), anchor: .leading)
     }
 }
 
-/// Drift over the last 240 samples (main.js drawSpark): y −10%…+40%, alert and all-clear lines.
+/// The furthest Posture over the last 240 samples, in Line units: 0…2, with the Line (1) and
+/// the All-clear line (½).
 struct InsideSparkline: View {
     let model: AppModel
     @Environment(\.colorScheme) private var scheme
-    private let lo = -0.1, hi = 0.4
+    private let lo = -0.1, hi = 2.0
 
     var body: some View {
         Canvas { ctx, size in
@@ -98,8 +105,8 @@ struct InsideSparkline: View {
                 var p = Path(); p.move(to: CGPoint(x: 0, y: y(v))); p.addLine(to: CGPoint(x: W, y: y(v)))
                 ctx.stroke(p, with: .color(c), style: StrokeStyle(lineWidth: 2, dash: [6, 5]))
             }
-            hline(model.alertLine, Theme.coralInk)
-            hline(0.06, scheme == .dark ? Theme.skin : Theme.shell)
+            hline(1, Theme.coralInk)
+            hline(0.5, scheme == .dark ? Theme.skin : Theme.shell)
             let h = model.sparkline
             guard h.count >= 2 else { return }
             var path = Path()
@@ -114,7 +121,7 @@ struct InsideSparkline: View {
         .background(Theme.paper2, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Head height over the last 20 seconds")
+        .accessibilityLabel("Furthest posture over the last 20 seconds")
         .accessibilityValue(sharedDriftDescription(model))
     }
 }
@@ -123,8 +130,6 @@ struct InsideSparkline: View {
 struct InsideUnturtleColumn: View {
     let model: AppModel
     @Environment(\.colorScheme) private var scheme
-
-    private var alertPct: String { "−\(Int((model.alertLine * 100).rounded()))%" }
 
     var body: some View {
         ScrollView {
@@ -138,8 +143,8 @@ struct InsideUnturtleColumn: View {
                     SharedDriftReadout(model: model, size: 32)
                     InsideSparkline(model: model).frame(height: 84)
                     HStack(spacing: Theme.l) {
-                        legendLine("alert line \(alertPct)", Theme.coralInk)
-                        legendLine("all-clear −6%", scheme == .dark ? Theme.skin : Theme.shell)
+                        legendLine("your line", Theme.coralInk)
+                        legendLine("all-clear, half", scheme == .dark ? Theme.skin : Theme.shell)
                         Spacer(minLength: 0)
                         Text("confidence \(model.confidence.formatted(.number.precision(.fractionLength(2))))")
                     }

@@ -14,7 +14,7 @@ struct BreakCardPanel: View {
                         .foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
-                    Text(Copy.breakSub)
+                    Text(Copy.breakSub(model.promptPosture))
                         .font(Theme.body(14))
                         .foregroundStyle(Theme.muted)
                 }

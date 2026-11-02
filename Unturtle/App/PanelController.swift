@@ -68,13 +68,14 @@ final class FloatingPanel: NSPanel {
     }
 }
 
-/// Shows and hides the Nudge, Break suggestion, Break panel, toast and edge glow.
+/// Shows and hides the Nudge, Break suggestion, Break panel, Camera moved prompt, toast and edge glow.
 /// Content views live in UI/Panels and bind to AppModel.
 final class PanelController {
     private unowned let model: AppModel
     private var nudge: FloatingPanel?
     private var card: FloatingPanel?
     private var breaking: FloatingPanel?
+    private var scene: FloatingPanel?
     private var toastPanel: FloatingPanel?
     private var toastText = ToastText()
     private var toastTimer: Timer?
@@ -109,13 +110,21 @@ final class PanelController {
 
     func hideBreak() { dismiss(breaking) }
 
+    func showScene() {
+        hidePrompts()
+        if scene == nil { scene = FloatingPanel(content: ScenePanel(model: model)) }
+        present(scene!)
+    }
+
+    func hideScene() { dismiss(scene) }
+
     /// Re-fits visible panels after their content changed size (Why disclosure, break title).
     func relayout() {
         // SwiftUI applies the change on its own schedule, so re-fit after it has rendered.
         for delay in [0.0, 0.05, 0.2] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self else { return }
-                for p in [self.nudge, self.card, self.breaking, self.toastPanel].compactMap({ $0 }) where p.isVisible { p.fit() }
+                for p in [self.nudge, self.card, self.breaking, self.scene, self.toastPanel].compactMap({ $0 }) where p.isVisible { p.fit() }
             }
         }
     }
@@ -127,7 +136,7 @@ final class PanelController {
         // Next turn: a toast that ends a break must not hang under the Break panel that is leaving.
         DispatchQueue.main.async { [weak self] in
             guard let self, let toastPanel = self.toastPanel else { return }
-            let below = [self.breaking, self.card, self.nudge].compactMap { $0 }.first { $0.isVisible }
+            let below = [self.breaking, self.card, self.nudge, self.scene].compactMap { $0 }.first { $0.isVisible }
             self.present(toastPanel, below: below)
             self.relayout()
         }

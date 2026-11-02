@@ -1,189 +1,178 @@
 import Testing
 @testable import UnturtleCore
+import UnturtleReplay
 
 @Suite struct InterventionPolicyTests {
-    private func policy(sound: Bool = true, fixes: Bool = false) -> InterventionPolicy {
-        InterventionPolicy(sound: sound, fixes: fixes, clock: SimClock(demo: true))
-    }
+    private let head = drifting()
+    private let lean = drifting(me.with { $0.leanIn = 0.3 })
+    private let ok = calm()
+
+    /// Ticks once a second from `from` to `to` (inclusive) with `d`.
     @discardableResult
-    private func tick(_ p: inout InterventionPolicy, _ now: Double, _ d: DriftDetector, held: Bool = false) -> Int {
-        p.tick(now: now, detector: d, held: held, dtSim: 1)
+    private func run(_ p: inout InterventionPolicy, _ d: PostureDetector, _ from: Int, _ to: Int, held: Bool = false, endurance: Endurance? = nil) -> Int {
+        var l = p.level
+        for t in from...to { l = p.tick(now: Double(t), detector: d, held: held, dtSim: 1, endurance: endurance) }
+        return l
     }
 
-    @Test func driftShowsLevel1WithReasonAndNote() {
-        var p = policy()
-        #expect(tick(&p, 100, drifting()) == 1)
-        let d = drifting()
-        let pct = Int((d.d * 100).rounded())
-        #expect(p.reason == "Your head has been about \(pct)% lower than your own baseline for 1\u{00BD} minutes.")
-        #expect(p.log == [LogEntry(now: 100, text: "Drift held 90 s (\u{2212}\(pct)%) \u{2192} level 1, corner nudge.", hi: true)])
+    @Test func driftNudgesAndNamesThePosture() {
+        var p = InterventionPolicy()
+        do { let ok = run(&p, head, 0, 0) == 1; #expect(ok) }
+        #expect(p.posture == .headDrop)
+        #expect(p.reason.hasPrefix("Your head has been about 18% lower than your own baseline"))
+        #expect(texts(p).last!.contains("Head drop past your line"))
     }
 
-    @Test func level1BecomesLevel2AfterTwoMinutes() {
-        var p = policy(); let d = drifting()
-        tick(&p, 100, d)
-        #expect(tick(&p, 219, d) == 1)
-        #expect(tick(&p, 220, d) == 2)
-        #expect(p.log.last == LogEntry(now: 220, text: "Nudge ignored 2 min \u{2192} level 2, one soft chime.", hi: true))
+    @Test func chimeAfterThirtySecondsThenBreakAMinuteLater() {
+        var p = InterventionPolicy()
+        run(&p, head, 0, 29)
+        #expect(p.level == 1)
+        do { let ok = run(&p, head, 30, 30) == 2; #expect(ok) }
+        do { let ok = run(&p, head, 31, 89) == 2; #expect(ok) }
+        do { let ok = run(&p, head, 90, 90) == 3; #expect(ok) }
+        #expect(p.reason == "You've stayed with your head low through a nudge and a chime.")
     }
 
-    @Test func soundOffGoesFromLevel1ToLevel3() {
-        var p = policy(sound: false); let d = drifting()
-        tick(&p, 100, d)
-        #expect(tick(&p, 220, d) == 3)
-        #expect(p.log.last == LogEntry(now: 220, text: "Nudge ignored 2 min, sound is off \u{2192} suggest a break.", hi: true))
+    @Test func soundOffGoesFromNudgeToBreakAfterNinetySeconds() {
+        var p = InterventionPolicy(sound: false)
+        do { let ok = run(&p, head, 0, 89) == 1; #expect(ok) }
+        do { let ok = run(&p, head, 90, 90) == 3; #expect(ok) }
     }
 
-    @Test func level2BecomesLevel3WithReason() {
-        var p = policy(); let d = drifting()
-        tick(&p, 100, d); tick(&p, 220, d)
-        #expect(tick(&p, 340, d) == 3)
-        #expect(p.reason == "You've stayed leaned in through a nudge and a chime.")
-        #expect(p.log.last == LogEntry(now: 340, text: "Still drifting after chime \u{2192} level 3, suggest a break.", hi: true))
+    @Test func sittingUpClearsTheNudgeAndCountsIt() {
+        var p = InterventionPolicy()
+        run(&p, head, 0, 5)
+        do { let ok = run(&p, ok, 6, 6) == 0; #expect(ok) }
+        #expect(p.selfCorrections == 1)
+        #expect(texts(p).last == "Back near your baseline. Nudge cleared.")
     }
 
-    @Test func level3TimesOutAfterSixMinutesWithTenMinuteCooldown() {
-        var p = policy(); let d = drifting()
-        tick(&p, 100, d); tick(&p, 220, d); tick(&p, 340, d)
-        #expect(tick(&p, 699, d) == 3)
-        #expect(tick(&p, 700, d) == 0)
-        #expect(p.cooldownUntil == 1300)
-        #expect(p.log.last == LogEntry(now: 700, text: "Break card ignored 6 min \u{2192} hide it, quiet for 10 min. No further escalation.", hi: false))
-        #expect(tick(&p, 1299, d) == 0)
-        #expect(tick(&p, 1300, d) == 1)
+    @Test func dismissQuietsThatPostureOnly() {
+        var p = InterventionPolicy()
+        run(&p, head, 0, 0)
+        p.respond(.dismissNudge, now: 1)
+        do { let ok = run(&p, head, 2, 300) == 0; #expect(ok) }          // head drop quiet for 5 min
+        do { let ok = run(&p, lean, 301, 301) == 1; #expect(ok) }        // leaning in may still nudge
+        #expect(p.posture == .leanIn)
     }
 
-    @Test func clearsOnItsOwnWhenNoLongerDrifting() {
-        var p = policy()
-        tick(&p, 100, drifting())
-        #expect(tick(&p, 130, fed(0, ticks: 1)) == 0)
-        #expect(p.log.last == LogEntry(now: 130, text: "Back near your baseline. Nudge cleared on its own.", hi: false))
+    @Test func firstRepeatIsANudgeSecondDismissalBringsABreak() {
+        var p = InterventionPolicy()
+        run(&p, head, 0, 0)
+        p.respond(.dismissNudge, now: 1)
+        do { let ok = run(&p, head, 2, 301) == 1; #expect(ok) }          // after the quiet: a normal nudge
+        p.respond(.dismissNudge, now: 302)
+        do { let ok = run(&p, head, 303, 602) == 3; #expect(ok) }
+        #expect(p.reason == "You've dismissed two nudges since 10:40. Another reminder won't help, so here's a break instead.")
+        #expect(p.dismissals.isEmpty)
     }
 
-    @Test func unsureAndAwayMakeNoEscalation() {
-        var p = policy(); let d = drifting()
-        tick(&p, 100, d)
-        #expect(tick(&p, 500, unsure()) == 1)
-        #expect(tick(&p, 500, away()) == 1)
-        #expect(p.log.count == 1)
-        var q = policy()
-        #expect(tick(&q, 100, unsure()) == 0)
+    @Test func dismissalsOlderThanAnHourDontCount() {
+        var p = InterventionPolicy()
+        run(&p, head, 0, 0)
+        p.respond(.dismissNudge, now: 1)
+        run(&p, ok, 2, 3700)
+        run(&p, head, 3701, 3701)
+        p.respond(.dismissNudge, now: 3702)
+        run(&p, ok, 3703, 4100)
+        do { let ok = run(&p, head, 4101, 4101) == 1; #expect(ok) }
     }
 
-    @Test func meetingModeHoldsTheLadder() {
-        var p = policy(); let d = drifting()
-        #expect(tick(&p, 100, d, held: true) == 0)
-        tick(&p, 100, d)
-        #expect(tick(&p, 400, d, held: true) == 1)
-        #expect(p.log.count == 1)
+    @Test func unsureHoldsTheTimers() {
+        var p = InterventionPolicy()
+        run(&p, head, 0, 20)
+        run(&p, unsure(), 21, 200)
+        #expect(p.level == 1)
+        do { let ok = run(&p, head, 201, 209) == 1; #expect(ok) }        // 29 s of seen drift: no chime yet
+        do { let ok = run(&p, head, 210, 210) == 2; #expect(ok) }
     }
 
-    @Test func dismissNudge() {
-        var p = policy(); tick(&p, 100, drifting())
-        p.respond(.dismissNudge, now: 110)
+    @Test func heldDoesNothing() {
+        var p = InterventionPolicy()
+        do { let ok = run(&p, head, 0, 500, held: true) == 0; #expect(ok) }
+    }
+
+    @Test func breakCardTimesOutAfterSixMinutesEvenOnceDriftClears() {
+        var p = InterventionPolicy()
+        run(&p, head, 0, 90)
+        #expect(p.level == 3)
+        run(&p, ok, 91, 449)
+        #expect(p.level == 3)
+        do { let ok = run(&p, ok, 450, 450) == 0; #expect(ok) }
+        #expect(p.cooldownUntil == 450 + 600)
+    }
+
+    @Test func notSlouchingQuietsThatPosture() {
+        var p = InterventionPolicy()
+        run(&p, lean, 0, 0)
+        p.respond(.falseAlert, now: 1)
         #expect(p.level == 0)
-        #expect(p.cooldownUntil == 290)
-        #expect(p.lastDismissAt == 110)
-        #expect(p.log.last == LogEntry(now: 110, text: "You dismissed level 1. Quiet for 3 min; won't repeat the same nudge.", hi: true))
-        #expect(tick(&p, 289, drifting()) == 0)
+        do { let ok = run(&p, lean, 2, 300) == 0; #expect(ok) }
     }
 
-    @Test func dismissalReasonMentionsTheTimeAndGoesToLevel3() {
-        var p = policy(); let d = drifting()
-        tick(&p, 100, d)
-        p.respond(.dismissNudge, now: 110)      // 10:40 + 110 s = 10:41
-        #expect(tick(&p, 290, d) == 3)
-        #expect(p.reason == "You dismissed the nudge at 10:41. Repeating it won't help, so this time it's a break instead of another reminder.")
-        #expect(p.log.last == LogEntry(now: 290, text: "Drift again. Nudge was dismissed last time \u{2192} offer a break instead.", hi: true))
+    @Test func enduranceOffersABreakOnceBeforeTheUsualSlouch() {
+        var e = Endurance(holds: [40 * 60, 42 * 60, 38 * 60])
+        e.fresh()
+        _ = e.advance(dtSim: 37 * 60, measuring: true, drifting: false)
+        var p = InterventionPolicy()
+        do { let ok = run(&p, ok, 0, 0, endurance: e) == 3; #expect(ok) }
+        #expect(p.reason == "Your posture usually holds about 40 minutes after a break. It's been 37.")
+        #expect(p.posture == nil)
+        p.respond(.later, now: 1)
+        run(&p, ok, 1300, 1300, endurance: e)
+        #expect(p.level == 0)                        // once per fresh start
+        p.freshStart()
+        do { let ok = run(&p, ok, 1301, 1301, endurance: e) == 3; #expect(ok) }
     }
 
-    @Test func dismissalOlderThanAnHourGoesBackToLevel1() {
-        var p = policy(); let d = drifting()
-        tick(&p, 100, d)
-        p.respond(.dismissNudge, now: 110)
-        #expect(tick(&p, 110 + 3600, d) == 1)
+    @Test func enduranceWaitsForThreeHolds() {
+        var e = Endurance(holds: [600, 600])
+        e.fresh()
+        _ = e.advance(dtSim: 3600, measuring: true, drifting: false)
+        var p = InterventionPolicy()
+        do { let ok = run(&p, ok, 0, 0, endurance: e) == 0; #expect(ok) }
     }
 
-    @Test func startBreak() {
-        var p = policy(); tick(&p, 100, drifting()); tick(&p, 220, drifting())
-        p.respond(.startBreak, now: 300)
-        #expect(p.level == 4)
-        #expect(p.log.last == LogEntry(now: 300, text: "Break accepted \u{2192} level 4, break in progress.", hi: true))
-    }
-
-    @Test func later() {
-        var p = policy()
-        p.respond(.later, now: 100)
-        #expect(p.snoozeUntil == 1300)
-        #expect(p.level == 0)
-        #expect(p.log.last == LogEntry(now: 100, text: "Remind me later \u{2192} nothing for 20 min.", hi: false))
-        #expect(tick(&p, 1299, drifting()) == 0)
-        #expect(tick(&p, 1300, drifting()) == 1)
-    }
-
-    @Test func firstBreakDismissalIs15MinutesSecondIs45() {
-        var p = policy()
+    @Test func breakResponses() {
+        var p = InterventionPolicy()
+        run(&p, head, 0, 90)
+        p.respond(.later, now: 91)
+        #expect(p.snoozeUntil == 91 + 1200)
         p.respond(.dismissBreak, now: 100)
-        #expect(p.cooldownUntil == 1000)
-        #expect(p.log.last == LogEntry(now: 100, text: "Break dismissed \u{2192} quiet for 15 min.", hi: false))
+        #expect(p.cooldownUntil == 100 + 900)
         p.respond(.dismissBreak, now: 2000)
         #expect(p.cooldownUntil == 2000 + 2700)
-        #expect(p.log.last == LogEntry(now: 2000, text: "Break dismissed twice \u{2192} backing off for 45 min. Prompts get rarer, not louder.", hi: false))
+        p.respond(.breakDone, now: 5000)
+        #expect(p.cooldownUntil == 5600)
+    }
+}
+
+@Suite struct EnduranceTests {
+    @Test func recordsTheFirstDriftAfterAFreshStart() {
+        var e = Endurance()
+        e.fresh()
+        do { let ok = !e.advance(dtSim: 600, measuring: true, drifting: false); #expect(ok) }
+        do { let ok = !e.advance(dtSim: 100, measuring: false, drifting: false); #expect(ok) }   // away: not counted
+        do { let ok = e.advance(dtSim: 1, measuring: true, drifting: true); #expect(ok) }
+        #expect(e.holds == [601])
+        do { let ok = !e.advance(dtSim: 1, measuring: true, drifting: true); #expect(ok) }      // only the first drift
     }
 
-    @Test func breakDoneResetsDismissalAndCoolsDown10Min() {
-        var p = policy()
-        p.respond(.dismissNudge, now: 50)
-        p.respond(.breakDone, now: 100)
-        #expect(p.cooldownUntil == 700)
-        #expect(p.lastDismissAt == -.infinity)
-        #expect(p.log.last == LogEntry(now: 100, text: "Break confirmed by you. Won't prompt again for 10 min.", hi: true))
-        #expect(tick(&p, 700, drifting()) == 1)   // not level 3: dismissal forgotten
+    @Test func keepsTheLastSevenAndUsesTheMedian() {
+        var e = Endurance(holds: (1...9).map { Double($0) * 600 })
+        #expect(e.holds.count == 7)
+        #expect(e.typical == 3600.0)
+        e.fresh()
+        _ = e.advance(dtSim: 6 * 600 - 181, measuring: true, drifting: false)
+        #expect(!e.due)
+        _ = e.advance(dtSim: 1, measuring: true, drifting: false)
+        #expect(e.due)
     }
 
-    @Test func breakSkipped() {
-        var p = policy()
-        p.respond(.breakSkipped, now: 100)
-        #expect(p.cooldownUntil == 700)
-        #expect(p.log.last == LogEntry(now: 100, text: "Break skipped. Quiet for 10 min.", hi: false))
-    }
-
-    @Test func falseAlert() {
-        var p = policy()
-        p.respond(.falseAlert, now: 100)
-        #expect(p.cooldownUntil == 400)
-        #expect(p.level == 0)
-        #expect(p.log.last == LogEntry(now: 100, text: "Marked as wrong \u{2192} alert line raised 2 points, on this Mac only.", hi: true))
-    }
-
-    @Test func f1Level3TimeoutAlsoFiresAfterDriftClears() {
-        let clear = fed(0, ticks: 1)
-        var fixed = policy(fixes: true); let d = drifting()
-        tick(&fixed, 100, d); tick(&fixed, 220, d); tick(&fixed, 340, d)
-        #expect(fixed.level == 3)
-        #expect(tick(&fixed, 699, clear) == 3)
-        #expect(tick(&fixed, 700, clear) == 0)
-        #expect(fixed.cooldownUntil == 1300)
-        #expect(fixed.log.last?.text == "Break card ignored 6 min \u{2192} hide it, quiet for 10 min. No further escalation.")
-
-        var buggy = policy(fixes: false)
-        tick(&buggy, 100, d); tick(&buggy, 220, d); tick(&buggy, 340, d)
-        #expect(tick(&buggy, 5000, clear) == 3)   // bug-for-bug: the card stays up forever
-    }
-
-    @Test func f2FreezesTimersWhileUnsureOrAway() {
-        var fixed = policy(fixes: true); let d = drifting()
-        tick(&fixed, 100, d)
-        for i in 0..<300 { fixed.tick(now: 101 + Double(i), detector: unsure(), held: false, dtSim: 1) }
-        #expect(fixed.shownAt == 400)
-        #expect(tick(&fixed, 401, d) == 1)          // no instant jump after returning
-        #expect(tick(&fixed, 519, d) == 1)
-        #expect(tick(&fixed, 520, d) == 2)
-
-        var buggy = policy(fixes: false)
-        tick(&buggy, 100, d)
-        for i in 0..<300 { buggy.tick(now: 101 + Double(i), detector: unsure(), held: false, dtSim: 1) }
-        #expect(buggy.shownAt == 100)
-        #expect(tick(&buggy, 401, d) == 2)          // the JS jumps a level the moment you return
+    @Test func neverBeforeTenMinutes() {
+        var e = Endurance(holds: [300, 300, 300])
+        e.fresh()
+        _ = e.advance(dtSim: 599, measuring: true, drifting: false)
+        #expect(!e.due)
     }
 }

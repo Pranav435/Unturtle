@@ -135,3 +135,90 @@ INFERENCE_MS_AVG 11.71
 FRAMES_READ 638
 AUTOPILOT pass
 ```
+
+# Phase 2: a better detector (Mon 2 Nov 2026, 17:00–20:16 IST)
+
+Grilled with the user as multiple-choice questions (DECISIONS 13–33), then written up and built in one session. Opus did the grill, the Core rewrite, the app integration and triage; Sonnet agents did research, the capture side, the architecture sheet and the review.
+
+## Agents
+
+| Agent | Model | Task | Outcome |
+|---|---|---|---|
+| Vision facts | Sonnet | Measure 3D pose, face angles, eyes, identity APIs and registration cost on the stock clip | Done. 3D pose rejected (51 ms, template skeleton, +7 mm vs 9 mm spread); face rectangles kept. `docs/spike-vision-2.md`, `spike/vision_spike_2.swift` |
+| Architecture sheet | Sonnet | Rewrite `../architecture.pdf` (Typst) for Phase 2 | Done, 2 pages. Nudge wording and two flagged claims corrected afterwards from the real copy |
+| Capture side | Sonnet (worktree) | Every person + face per frame, 10 Hz, `drain()`, masked background registration, 15/30 fps | Done; gate passed in its worktree; copied into main, worktree removed |
+| Review | Sonnet | Review the whole uncommitted Phase 2 diff | 10 findings, all fixed, each with a regression test (`RegressionTests.swift`); see Notes |
+
+## Deviations
+
+- **Slouch-derived Line rule.** The spec said a slouch must move a Posture ≥ 2× its floor before the Line moves halfway to it. On the stock clip the slouch moved Head drop 12% against a 7% floor, so the Line stayed at the 12% default, and the user's own slouch would only touch it. Now ≥ 1.25× the floor (DECISIONS sub-decisions).
+- **Compute.** DECISIONS 21 expected about 8% of a core. Measured: about 12 ms per combined request in `unturtle-replay`, 18 ms in the app, so 12–18% at 10 Hz, about Phase 1's spend. Recorded in DECISIONS 21 and the spike doc.
+- **Usual slouch → 5 s.** With Lines halfway to the calibration slouch, slouching that far again is "twice past the Line", so it nudges after 5 s, not 20. That follows from DECISIONS 23 + 29 as chosen; noted in the README.
+- **Stock clip names Side lean.** In the clip's leaning-in section the head rolls 17° and the shoulder line tilts, more than the head drops (12%), so the demo's first nudge says "Leaning to one side". Left as measured.
+
+## Gate (Debug, 19:52)
+
+```
+MARK consent 1.8
+MARK calibrated 10.1
+MARK level1 10.6
+MARK level2 11.7
+MARK dismissed 13.1
+MARK level1-again 13.1
+MARK dismissed-again 13.7
+MARK level3 13.8
+MARK why 15.1
+REASON You've dismissed two nudges since 10:42. Another reminder won't help, so here's a break instead.
+MARK break 18.7
+MARK away 21.0
+MARK back 23.6
+SIGNALS stood=true away=true back=true title=Welcome back. Take one?
+MARK confirmed 25.2
+MARK meeting-on 27.7
+MARK meeting-off 30.1
+MARK today 31.0
+MARK end 35.6
+STATS prompts=4 breaks=1 dismissed=2 snoozed=0 wrong=0
+AUTOPILOT pass
+```
+
+Release: same marks, `INFERENCE_MS_AVG 18.47`, `AUTOPILOT pass`.
+
+## Replay (Release, 19:57)
+
+```
+scene                                       caught   detect   false  /hour   notes
+Upright 30 min: glances, drinks, stretches  0/0      —        0      0.0
+Head drop                                   1/1      4.0 s    0      0.0     named: Head drop
+Leaning in                                  1/1      3.8 s    0      0.0     named: Leaning in
+Sinking                                     1/1      3.8 s    0      0.0     named: Sinking
+Side lean                                   1/1      14.3 s   0      0.0     named: Side lean
+Far past the line                           1/1      3.7 s    0      0.0     back ×1; named: Head drop
+Mild drift under the line                   0/0      —        0      0.0
+Slouch, sit up, repeat                      2/2      4.1 s    0      0.0     back ×2; named: Head drop, Leaning in
+Colleague beside you                        1/1      5.1 s    0      0.0     someone near; back ×1; named: Head drop
+Camera moved                                0/0      —        0      0.0     scene: moved
+Someone else in the seat                    0/0      —        0      0.0     someone else
+Vision per frame (p50, warm-up dropped): 11.8 ms at 1366×720, 12.0 ms at 640×480
+clip: leaning in caught after 10.5 s (Side lean); false prompts while seated: 0
+REPLAY pass
+```
+
+## Notes
+
+- `#expect` can't take a mutating call or an untyped arithmetic literal against an `Optional<Double>`; tests hoist them (`do { let ok = …; #expect(ok) }`).
+- Review findings, all fixed:
+  - (high) a Good moment with face-only samples force-unwrapped a nil shoulder height;
+  - (medium) after a dismissal, the old drift's lead Posture could be prompted again while under its Line, so only Postures past their Line now open a prompt, and "Not slouching" ends the drift as Phase 1 did;
+  - (medium) clearing a drift needed only *some* Posture calm, so shoulders leaving the frame read as "sat back up", and now the lead Posture must be seen and calm;
+  - (medium) the camera-moved check went dead after any camera stop, so Pause-resume and wake now re-run the launch check, which takes a fresh reference and catches a lid moved while the camera was off;
+  - (low) waking with a Nudge up counted a self-correction;
+  - (low) recalibrating kept the after-break learning window and the tracker's state;
+  - (low) a failed calibration said "Done";
+  - (low) the camera prompt couldn't be answered while paused;
+  - (low) Meeting mode didn't hold the camera prompt;
+  - (low) a frame rate asked for before the camera's first start was lost.
+- Found by screenshots, fixed:
+  - The main window's Today strip paired five values with the six labels, so every count after "prompts" was misnamed, for VoiceOver too. Both Today views now read `AppModel.todayValues`.
+  - The "yours"/"now" ghost labels overlapped at the preview's top edge.
+- Not verified here, needs a person: the real webcam (frame-rate switching, background check on a real desk, launch check), the spoken calibration steps, VoiceOver on the new panels and Settings lines.

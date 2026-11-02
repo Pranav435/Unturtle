@@ -11,6 +11,7 @@
 		0F3C7CBAF44945B2FE81C4DC /* ToastPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C713F47FAEFCFA421BCDC790 /* ToastPanel.swift */; };
 		102B8C546357E1D7FD702DAF /* Fonts in Resources */ = {isa = PBXBuildFile; fileRef = 91450AD5D1E75549E1A10636 /* Fonts */; };
 		13770EEE0EBFBDAFA720B334 /* VideoFileFrameSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12DE61A8A561B532B1561E7A /* VideoFileFrameSource.swift */; };
+		19937A794CCFCCE9F9267A75 /* ScenePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A3D85C20B4F901CB03C3135 /* ScenePanel.swift */; };
 		209E1A571DFB4ECF6EC65392 /* CameraPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D04FEF0B99EBE9F530D5B126 /* CameraPreviewView.swift */; };
 		283D71993146D2146416C95D /* CalibrationWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91B8EDEEC42273A153FFD3BB /* CalibrationWindow.swift */; };
 		36EFACEBD6074B112D054D55 /* PoseEstimator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 295CD2588D7A1926D7E85919 /* PoseEstimator.swift */; };
@@ -64,6 +65,7 @@
 		91450AD5D1E75549E1A10636 /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Fonts; path = Unturtle/Resources/Fonts; sourceTree = SOURCE_ROOT; };
 		91B8EDEEC42273A153FFD3BB /* CalibrationWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalibrationWindow.swift; sourceTree = "<group>"; };
 		95409CEDFBA3AD134B049D4C /* UnturtleApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnturtleApp.swift; sourceTree = "<group>"; };
+		9A3D85C20B4F901CB03C3135 /* ScenePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScenePanel.swift; sourceTree = "<group>"; };
 		A1085CF98F9B99206F0169D2 /* EdgeGlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EdgeGlowView.swift; sourceTree = "<group>"; };
 		A17A6F351F8664B9D4652BC5 /* MainWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindow.swift; sourceTree = "<group>"; };
 		A3AA239E88EC315905C6B71F /* BreakCardPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakCardPanel.swift; sourceTree = "<group>"; };
@@ -193,6 +195,7 @@
 				A1085CF98F9B99206F0169D2 /* EdgeGlowView.swift */,
 				6644A312F5E5093A902DCF95 /* NudgePanel.swift */,
 				376A524F7D3DC2BF60A2FB23 /* PanelCard.swift */,
+				9A3D85C20B4F901CB03C3135 /* ScenePanel.swift */,
 				C713F47FAEFCFA421BCDC790 /* ToastPanel.swift */,
 			);
 			path = Panels;
@@ -326,6 +329,7 @@
 				F8D3C807526FFB5FDF98F0F7 /* PanelController.swift in Sources */,
 				36EFACEBD6074B112D054D55 /* PoseEstimator.swift in Sources */,
 				D548D39330DD9BB787AB6FC5 /* PrivacyMeter.swift in Sources */,
+				19937A794CCFCCE9F9267A75 /* ScenePanel.swift in Sources */,
 				59226F181A517DB106177F17 /* SettingsWindow.swift in Sources */,
 				873B081C47EC6EB9866CFC57 /* SharedViews.swift in Sources */,
 				0E5BE78A57871F74DDD081F2 /* SystemEvents.swift in Sources */,

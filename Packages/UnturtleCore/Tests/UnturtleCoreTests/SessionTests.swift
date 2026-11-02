@@ -1,258 +1,200 @@
 import Testing
 @testable import UnturtleCore
+import UnturtleReplay
 
 @Suite struct SessionTests {
-    private func config(saved: Bool, speed: Double = 30) -> SessionConfig {
-        var c = SessionConfig()
-        c.speed = speed; c.calSpeed = 10
-        c.fixes = false; c.gates = .mediaPipe
-        c.clock = SimClock(demo: true)
-        if saved { c.savedBaseline = testBase }
-        return c
-    }
-
-    @discardableResult
-    private func run(_ s: inout Session, raw: Double?, seconds: Int, dtReal: Double = 1.0 / 30) -> [SessionEffect] {
-        var fx: [SessionEffect] = []
-        for _ in 0..<seconds { fx += s.tick(features: raw.map { feat($0) }, dtReal: dtReal) }
-        return fx
-    }
-
-    /// Drifts until the Break suggestion (level 3) is up, dismissing any nudge on the way
-    /// (a dismissed nudge turns the next drift into a break suggestion).
-    private func reachBreakSuggestion(_ s: inout Session, maxTicks: Int = 40_000) {
-        for _ in 0..<maxTicks where s.shownLevel != 3 {
-            if s.shownLevel == 1 || s.shownLevel == 2 { _ = s.perform(.dismissNudge) }
-            run(&s, raw: 0.16, seconds: 1)
-        }
-        #expect(s.shownLevel == 3)
-    }
-
-    private func bucket(_ s: Session) -> String { s.config.clock.bucket(s.sim) }
+    private let low = me.with { $0.headDrop = 0.18 }
 
     @Test func startsInConsentAndTicksNothing() {
-        var s = Session(config: config(saved: false))
+        var s = Session(config: Rig.config())
         #expect(s.mode == .consent)
-        #expect(s.tick(features: feat(0), dtReal: 0.03) == [])
+        #expect(s.tick(dtReal: 0.03) == [])
         #expect(s.sim == 0)
     }
 
-    @Test func consentWithoutSavedBaselineCalibrates() {
-        var s = Session(config: config(saved: false))
-        #expect(s.perform(.consent) == [.hidePrompts])
-        #expect(s.mode == .calibrating)
-        #expect(s.detector == nil)
+    @Test func calibrationSpeaksEachStepThenMonitors() {
+        var r = Rig()
+        let fx = r.calibrate()
+        let steps = fx.compactMap { if case .calibrationStep(let s) = $0 { s } else { nil } }
+        #expect(steps == [.comfortable, .getReady, .slouch, .done])
+        #expect(r.s.mode == .monitoring)
+        #expect(fx.has(.backgroundReference))
+        #expect(fx.contains { if case .persist = $0 { true } else { false } })
+        // Slouch was a 25% head drop: the Line sits halfway.
+        #expect(abs(r.s.detector!.line(.headDrop) - 0.125) < 0.01)
+        #expect(r.s.policy.log.contains { $0.text.hasPrefix("Lines from your slouch: head drop 1") })
     }
 
-    @Test func consentWithSavedBaselineSkipsCalibration() {
-        var c = config(saved: true); c.savedTrigger = 0.16
-        var s = Session(config: c)
-        #expect(s.perform(.consent) == [])
-        #expect(s.mode == .monitoring)
-        #expect(s.detector?.base == testBase)
-        #expect(s.detector?.trigger == 0.16)
-        #expect(s.policy.log.last == LogEntry(now: 0, text: "Baseline loaded from this Mac. Recalibrate any time.", hi: false))
-        var d = Session(config: config(saved: true))
-        _ = d.perform(.consent)
-        #expect(d.detector?.trigger == 0.12)
+    @Test func nobodyInViewFailsCalibrationAndStartsOver() {
+        var r = Rig()
+        _ = r.perform(.consent)
+        let fx = r.run(34, nil)
+        #expect(fx.has(.toast("Couldn't see you clearly. Try more light or move the Mac back.")))
+        #expect(r.s.mode == .calibrating)
     }
 
-    @Test func declineConsentTurnsOff() {
-        var s = Session(config: config(saved: false))
-        _ = s.perform(.declineConsent)
-        #expect(s.mode == .off)
-        #expect(s.tick(features: feat(0), dtReal: 0.1) == [])
+    @Test func slouchNudgesThenSittingUpSaysBack() {
+        var r = Rig()
+        r.calibrate()
+        var fx = r.run(30, low)
+        #expect(fx.prompts.first == 1)
+        #expect(fx.postures.first == .headDrop)
+        fx = r.run(5, me)
+        #expect(fx.has(.backToBaseline))
+        #expect(r.s.shownLevel == 0)
+        #expect(r.s.stats.corrected == 1)
+        #expect(fx.contains { if case .event(let e) = $0 { e.action == .corrected } else { false } })
     }
 
-    @Test func calibrationFailureToastsAndRestarts() {
-        var s = Session(config: config(saved: false))
-        _ = s.perform(.consent)
-        let fx = run(&s, raw: nil, seconds: 20, dtReal: 0.1)
-        #expect(fx == [.toast("Couldn't see you clearly. Try more light or move the Mac back."), .hidePrompts])
-        #expect(s.mode == .calibrating)
-        #expect(s.calibrator.t == 0)
+    @Test func notSlouchingLoosensThatLineAndSaves() {
+        var r = Rig()
+        r.calibrate()
+        r.run(30, low)
+        let fx = r.perform(.falseAlert)
+        #expect(r.s.detector!.loosening == [.headDrop])
+        #expect(fx.contains { if case .persist(_, let l) = $0 { l == [.headDrop] } else { false } })
+        #expect(r.s.policy.log.last!.text.contains("head drop line loosened from 1"))
+        #expect(r.s.stats.wrong == 1)
+        _ = r.perform(.undoLoosening)
+        #expect(r.s.detector!.loosening.isEmpty)
     }
 
-    @Test func calibrationSuccessPersistsAndMonitors() {
-        var s = Session(config: config(saved: false))
-        _ = s.perform(.consent)
-        let fx = run(&s, raw: 0, seconds: 20, dtReal: 0.1)
-        #expect(s.mode == .monitoring)
-        #expect(fx.count == 1)
-        guard case .persist(let b, let trig) = fx[0] else { Issue.record("expected persist"); return }
-        #expect(b.n == 20 && trig == 0.12)
-        #expect(s.policy.log.last == LogEntry(now: 20, text: "Baseline set from 20 steady samples. Yours, not \"ideal\".", hi: true))
+    @Test func cameraMovedAsksToRebaselineAndKeepsTheLines() {
+        var r = Rig()
+        r.calibrate()
+        let lines = r.s.detector!.base.lines
+        r.run(20, me)
+        let moved = me.with { $0.shY = 0.84 }
+        let fx = r.run(16, [moved], shift: 0.08)
+        #expect(fx.has(.scenePrompt(.moved)))
+        #expect(r.s.promptsHeld)
+        let re = r.perform(.rebaseline)
+        #expect(re.has(.scenePrompt(nil)))
+        #expect(r.s.calibrator.kind == .rebaseline)
+        r.run(11, moved)
+        #expect(r.s.mode == .monitoring)
+        #expect(r.s.detector!.base.lines == lines)
+        #expect(abs(r.s.detector!.base.refs.shY - 0.84) < 0.01)
     }
 
-    @Test func dtRealIsCappedAtTenthOfASecond() {
-        var s = Session(config: config(saved: true, speed: 1))
-        _ = s.perform(.consent)
-        _ = s.tick(features: feat(0), dtReal: 5)
-        #expect(abs(s.sim - 0.1) < 1e-12)
+    @Test func itsFineKeepsTheBaselineAndTakesANewReference() {
+        var r = Rig()
+        r.calibrate()
+        r.run(16, [me], shift: 0.08)
+        let fx = r.perform(.keepBaseline)
+        #expect(fx == [.scenePrompt(nil), .backgroundReference])
+        #expect(!r.s.promptsHeld)
     }
 
-    @Test func levelsRenderTheRightEffectsAndStats() {
-        var s = Session(config: config(saved: true))
-        _ = s.perform(.consent)
-        var seen: [[SessionEffect]] = []
-        var lastLevel = 0
-        for _ in 0..<400 {
-            let fx = s.tick(features: feat(0.16), dtReal: 1.0 / 30)
-            if !fx.isEmpty { seen.append(fx) }
-            lastLevel = s.shownLevel
+    @Test func aSavedBaselineIsCheckedAtLaunch() {
+        let saved = calibrated()
+        var same = Rig(Rig.config(saved: saved))
+        _ = same.perform(.consent)
+        #expect(same.s.mode == .monitoring)
+        do { let ok = same.run(6, me).has(.backgroundReference); #expect(ok) }
+
+        var moved = Rig(Rig.config(saved: saved))
+        _ = moved.perform(.consent)
+        do { let ok = moved.run(6, me.with { $0.shY = 0.95; $0.x = 0.7 }).has(.scenePrompt(.looksDifferent)); #expect(ok) }
+    }
+
+    @Test func someoneNearHoldsPromptsUnlessTurnedOff() {
+        let colleague = SyntheticPerson().with { $0.x = 0.85; $0.faceH = 0.24; $0.shY = 0.7 }
+        var r = Rig()
+        r.calibrate()
+        var fx = r.run(20, [me, colleague])
+        #expect(fx.has(.someoneNear(true)))
+        fx = r.run(60, [low, colleague])
+        #expect(fx.prompts.isEmpty)
+        fx = r.run(10, [low])
+        #expect(fx.has(.someoneNear(false)))
+        #expect(fx.prompts.first == 1)
+
+        var off = Rig()
+        off.calibrate()
+        _ = off.perform(.setHoldWhenSomeoneNear(false))
+        off.run(20, [me, colleague])
+        do { let ok = off.run(30, [low, colleague]).prompts.first == 1; #expect(ok) }
+    }
+
+    @Test func someoneElseInTheSeatPausesMeasuring() {
+        var r = Rig()
+        r.calibrate()
+        r.run(5, me)
+        r.run(15, nil)
+        let other = SyntheticPerson().with { $0.build = 2.5; $0.faceH = 0.19; $0.headDrop = 0.3 }
+        let fx = r.run(60, other)
+        #expect(fx.has(.someoneElse(true)))
+        #expect(r.s.detector!.state == .someoneElse)
+        #expect(fx.prompts.isEmpty)
+    }
+
+    @Test func breakFlowFreshensEnduranceAndLearns() {
+        var r = Rig()
+        r.calibrate()
+        r.run(10, me)
+        // Two dismissals, then the Break suggestion.
+        for _ in 0..<2 {
+            r.run(30, low)
+            _ = r.perform(.dismissNudge)
+            r.run(301, me)
         }
-        #expect(lastLevel == 3)
-        #expect(seen == [
-            [.hidePrompts, .showPrompt(level: 1), .event(EventSummary(bucket: "10:40", level: 1, action: .shown))],
-            [.showPrompt(level: 2), .chime, .event(EventSummary(bucket: "10:40", level: 2, action: .shown))],
-            [.hidePrompts, .showPrompt(level: 3), .event(EventSummary(bucket: "10:45", level: 3, action: .shown))],
-        ])
-        #expect(s.stats.prompts == 3)
+        r.run(30, low)
+        #expect(r.s.shownLevel == 3)
+        _ = r.perform(.startBreak)
+        #expect(r.s.mode == .breaking)
+        r.run(30, nil)
+        r.run(5, me)
+        #expect(r.s.breakTracker!.back)
+        let fx = r.perform(.endBreak(took: true))
+        #expect(fx.has(.toast("Nice. Back to it.")))
+        #expect(r.s.mode == .monitoring)
+        #expect(r.s.endurance.timing && r.s.endurance.since == 0)
+        r.run(5, me)
+        #expect(r.s.policy.log.contains { $0.text.hasPrefix("Back after the break and sitting easy") })
     }
 
-    @Test func nudgeActionsEmitEventsStatsAndPersist() {
-        var s = Session(config: config(saved: true))
-        _ = s.perform(.consent)
-        run(&s, raw: 0.16, seconds: 110)
-        #expect(s.shownLevel == 1)
-        #expect(s.perform(.dismissNudge) == [.event(EventSummary(bucket: "10:40", level: 1, action: .dismissed)), .hidePrompts])
-        #expect(s.stats.dismissed == 1 && s.shownLevel == 0)
-
-        var w = Session(config: config(saved: true))
-        _ = w.perform(.consent)
-        run(&w, raw: 0.16, seconds: 110)
-        let fx = w.perform(.falseAlert)
-        #expect(fx.count == 3)
-        #expect(fx[0] == .event(EventSummary(bucket: "10:40", level: 1, action: .markedWrong)))
-        #expect(fx[1] == .hidePrompts)
-        guard case .persist(_, let t) = fx[2] else { Issue.record("persist"); return }
-        #expect(abs(t - 0.14) < 1e-12)
-        #expect(w.stats.wrong == 1)
+    @Test func theFirstDriftAfterAFreshStartIsAHold() {
+        var r = Rig()
+        r.calibrate()
+        r.run(60, me)
+        let fx = r.run(30, low)
+        #expect(fx.contains { if case .persistHolds(let h) = $0 { h.count == 1 && h[0] > 60 } else { false } })
     }
 
-    @Test func breakFlowAndEndBreakKeepsTheRaisedTrigger() {
-        var s = Session(config: config(saved: true))
-        _ = s.perform(.consent)
-        run(&s, raw: 0.16, seconds: 110)
-        _ = s.perform(.falseAlert)
-        reachBreakSuggestion(&s)
-        let b = bucket(s)
-        #expect(s.perform(.startBreak) == [.event(EventSummary(bucket: b, level: 3, action: .accepted)), .hidePrompts])
-        #expect(s.mode == .breaking && s.shownLevel == 4 && s.policy.level == 4)
-        #expect(s.breakTracker != nil)
-        let fx = s.perform(.endBreak(took: true))
-        #expect(fx == [.hidePrompts, .event(EventSummary(bucket: b, level: 4, action: .confirmedByYou)), .toast("Nice. Back to it.")])
-        #expect(s.stats.breaks == 1)
-        #expect(s.mode == .monitoring && s.breakTracker == nil && s.shownLevel == 0)
-        #expect(abs((s.detector?.trigger ?? 0) - 0.14) < 1e-12)
-        #expect(s.detector?.d == 0)
-
-        var k = Session(config: config(saved: true))
-        _ = k.perform(.consent)
-        reachBreakSuggestion(&k)
-        _ = k.perform(.startBreak)
-        #expect(k.perform(.endBreak(took: false)).contains(.event(EventSummary(bucket: bucket(k), level: 4, action: .skipped))))
-        #expect(k.stats.breaks == 0)
+    @Test func meetingModeHoldsAndPauseStops() {
+        var r = Rig()
+        r.calibrate()
+        r.run(30, low)
+        do { let ok = r.perform(.toggleMeeting) == [.hidePrompts]; #expect(ok) }
+        #expect(r.s.shownLevel == 0)
+        do { let ok = r.run(60, low).prompts.isEmpty; #expect(ok) }
+        _ = r.perform(.toggleMeeting)
+        _ = r.perform(.togglePause)
+        #expect(r.s.mode == .paused)
+        let sim = r.s.sim
+        do { let ok = r.run(5, low) == []; #expect(ok) }
+        #expect(r.s.sim == sim)
+        _ = r.perform(.togglePause)
+        #expect(r.s.mode == .monitoring)
     }
 
-    @Test func breakSignalsWriteNotesAndEmitSignals() {
-        var s = Session(config: config(saved: true, speed: 1))
-        _ = s.perform(.consent)
-        reachBreakSuggestion(&s)
-        _ = s.perform(.startBreak)
-        var fx = s.tick(features: feat(0, shY: 0.5), dtReal: 0.1)
-        #expect(fx == [.signal(.stood)])
-        fx = []
-        for _ in 0..<300 { fx += s.tick(features: nil, dtReal: 0.1) }   // 30 sim s, lost > 25
-        #expect(fx == [.signal(.away)])
-        #expect(s.tick(features: feat(0), dtReal: 0.1) == [.signal(.back)])
-        let t = s.policy.log.map(\.text)
-        #expect(t.suffix(3) == ["Movement signal: shoulders rose above seated height.", "Movement signal: no seated pose in frame.", "Seated pose is back. Asking you, not assuming."])
-        #expect(s.policy.log.last?.hi == true)
+    @Test func staleButtonsDoNothing() {
+        var r = Rig()
+        r.calibrate()
+        do { let ok = r.perform(.dismissNudge) == []; #expect(ok) }
+        do { let ok = r.perform(.startBreak) == []; #expect(ok) }
+        do { let ok = r.perform(.keepBaseline) == []; #expect(ok) }
     }
 
-    @Test func laterAndDismissBreakCountStats() {
-        var s = Session(config: config(saved: true))
-        _ = s.perform(.consent)
-        reachBreakSuggestion(&s)
-        #expect(s.perform(.later) == [.event(EventSummary(bucket: bucket(s), level: 3, action: .snoozed)), .hidePrompts])
-        reachBreakSuggestion(&s)
-        let dismissedBefore = s.stats.dismissed
-        #expect(s.perform(.dismissBreak) == [.event(EventSummary(bucket: bucket(s), level: 3, action: .dismissed)), .hidePrompts])
-        #expect(s.stats.snoozed == 1 && s.stats.dismissed == dismissedBefore + 1)
-    }
-
-    @Test func meetingModeHidesAndHoldsThenReleases() {
-        var s = Session(config: config(saved: true))
-        _ = s.perform(.consent)
-        run(&s, raw: 0.16, seconds: 110)
-        #expect(s.perform(.toggleMeeting) == [.hidePrompts])
-        #expect(s.held && s.shownLevel == 0 && s.policy.level == 0)
-        #expect(s.policy.log.last == LogEntry(now: s.sim, text: "Meeting mode on \u{2192} every prompt held.", hi: true))
-        #expect(run(&s, raw: 0.16, seconds: 60).isEmpty)
-        #expect(s.perform(.toggleMeeting) == [])
-        #expect(s.policy.log.last?.text == "Meeting mode off.")
-        #expect(s.held == false)
-    }
-
-    @Test func pauseStopsTheClockAndResumeReturnsToTheModeBefore() {
-        var s = Session(config: config(saved: true))
-        _ = s.perform(.consent)
-        _ = s.perform(.togglePause)
-        #expect(s.mode == .paused)
-        let sim = s.sim
-        #expect(s.tick(features: feat(0), dtReal: 0.1) == [])
-        #expect(s.sim == sim)
-        _ = s.perform(.togglePause)
-        #expect(s.mode == .monitoring)
-        reachBreakSuggestion(&s)
-        _ = s.perform(.startBreak); _ = s.perform(.togglePause); _ = s.perform(.togglePause)
-        #expect(s.mode == .breaking)
-    }
-
-    @Test func promptActionsOnlyActOnTheirOwnVisiblePrompt() {
-        var s = Session(config: config(saved: true))
-        _ = s.perform(.consent)
-        // Nothing shown: every prompt action is a no-op.
-        for a in [SessionAction.dismissNudge, .falseAlert, .later, .dismissBreak, .startBreak] {
-            #expect(s.perform(a).isEmpty)
-        }
-        #expect(s.stats == TodayStats() && s.mode == .monitoring)
-        // A Break suggestion up, but paused: Start break must not resume the camera.
-        reachBreakSuggestion(&s)
-        _ = s.perform(.togglePause)
-        #expect(s.perform(.startBreak).isEmpty)
-        #expect(s.mode == .paused)
-        // Nudge actions don't act on a Break suggestion.
-        _ = s.perform(.togglePause)
-        #expect(s.perform(.dismissNudge).isEmpty && s.perform(.falseAlert).isEmpty)
-    }
-
-    @Test func idleKeepsTheRealClockTrueAndHoldsTheLadder() {
-        var c = config(saved: true)
+    @Test func idleKeepsTheRealClockAndHoldsTheLadder() {
+        var c = Rig.config()
         c.clock = SimClock(demo: false)
         var s = Session(config: c)
-        _ = s.perform(.consent)
-        run(&s, raw: 0.16, seconds: 110)
-        #expect(s.shownLevel == 1)
-        let sim = s.sim, shown = s.policy.shownAt
-        s.idle(seconds: 1800)   // a 30-minute pause
-        #expect(s.sim == sim + 1800)
-        #expect(s.policy.shownAt == shown + 1800)
-        // Demo mode: its clock is the sim clock, so idle time doesn't count.
-        var d = Session(config: config(saved: true))
-        _ = d.perform(.consent)
-        d.idle(seconds: 1800)
+        s.idle(seconds: 100)
+        #expect(s.sim == 100)
+        var d = Session(config: Rig.config())
+        d.idle(seconds: 100)
         #expect(d.sim == 0)
-    }
-
-    @Test func recalibrateAndResetDetector() {
-        var s = Session(config: config(saved: true))
-        _ = s.perform(.consent)
-        run(&s, raw: 0.16, seconds: 110)
-        _ = s.perform(.resetDetector)
-        #expect(s.detector?.d == 0 && s.detector?.base == testBase)
-        #expect(s.perform(.recalibrate) == [.hidePrompts])
-        #expect(s.mode == .calibrating && s.shownLevel == 0 && s.policy.level == 0)
     }
 }

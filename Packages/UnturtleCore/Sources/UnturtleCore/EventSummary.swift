@@ -9,6 +9,8 @@ public struct EventSummary: Codable, Sendable, Equatable {
         case accepted
         case confirmedByYou = "confirmed by you"
         case skipped
+        /// The user sat back up and the Nudge cleared on its own.
+        case corrected = "sat back up"
     }
 
     public var bucket: String
@@ -26,6 +28,8 @@ public struct TodayStats: Sendable, Equatable {
     public var snoozed = 0
     public var dismissed = 0
     public var wrong = 0
+    /// Nudges that cleared because the user sat back up.
+    public var corrected = 0
 
     public init() {}
 }

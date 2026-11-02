@@ -1,6 +1,9 @@
 import Foundation
 
-// policy.js. Transparent rules; every transition writes a note to the Policy log.
+// Transparent rules (ADR 0002, Phase 2 update); every transition writes a note to the Policy log.
+// Nudge once a Posture fills its Trigger window, chime 30 s later, Break suggestion a minute
+// after that. Dismiss quiets that Posture for 5 min; two dismissals within an hour turn the
+// next prompt into a Break suggestion. Endurance can offer a Break before any drift.
 
 public struct LogEntry: Sendable, Equatable {
     public var now: Double
@@ -24,10 +27,14 @@ public enum PolicyResponse: String, Sendable, Equatable, CaseIterable {
 
 public struct InterventionPolicy: Sendable {
     public static let minute: Double = 60
+    public static let chimeAfter = 30.0
+    public static let breakAfterChime = 60.0
+    /// With sound off, nudge → Break suggestion.
+    public static let breakAfterNudgeSilent = 90.0
+    public static let quietFor = 5 * minute
+    public static let dismissalMemory = 60 * minute
 
     public var sound: Bool
-    /// Apply the F1 and F2 fixes (DECISIONS #9). Parity tests run with false.
-    public let fixes: Bool
     public let clock: SimClock
 
     /// 0 Observe, 1 Nudge, 2 Chime, 3 Break suggestion, 4 Break.
@@ -35,14 +42,21 @@ public struct InterventionPolicy: Sendable {
     public private(set) var shownAt: Double = 0
     public private(set) var cooldownUntil: Double = 0
     public private(set) var snoozeUntil: Double = 0
-    public private(set) var lastDismissAt: Double = -.infinity
+    /// Quiet postures and when they may prompt again.
+    public private(set) var quietUntil: [Posture: Double] = [:]
+    /// Nudge dismissals, for the second-dismissal rule.
+    public private(set) var dismissals: [Double] = []
     public private(set) var breakDismissals = 0
+    /// The Posture the current prompt names (nil for an Endurance Break suggestion).
+    public private(set) var posture: Posture?
     public private(set) var reason = ""
     public private(set) var log: [LogEntry] = []
+    /// Times a Nudge cleared because the user sat back up.
+    public private(set) var selfCorrections = 0
+    private var enduranceOffered = false
 
-    public init(sound: Bool = true, fixes: Bool = true, clock: SimClock = SimClock(demo: true)) {
+    public init(sound: Bool = true, clock: SimClock = SimClock(demo: true)) {
         self.sound = sound
-        self.fixes = fixes
         self.clock = clock
     }
 
@@ -50,55 +64,102 @@ public struct InterventionPolicy: Sendable {
         log.append(LogEntry(now: now, text: text, hi: hi))
     }
 
-    /// Called every tick with the detector's view. `dtSim` is used only by the F2 fix.
+    /// A fresh start (monitoring began, or a confirmed Break): Endurance may offer once more.
+    public mutating func freshStart() { enduranceOffered = false }
+
+    /// Called every tick with the detector's view.
     @discardableResult
-    public mutating func tick(now: Double, detector: DriftDetector, held: Bool, dtSim: Double) -> Int {
-        let min = Self.minute
+    public mutating func tick(now: Double, detector: PostureDetector, held: Bool, dtSim: Double, endurance: Endurance? = nil) -> Int {
         if held { return level }
-        if detector.state == .unsure || detector.state == .away {
-            // JS: `shownAt += 0` (a no-op). F2 freezes the ladder timers for real.
-            if fixes { shownAt += dtSim }
+        guard detector.state == .ok || detector.state == .drift else {
+            // Unsure, away, Frozen or someone else: the ladder's timers hold.
+            shownAt += dtSim
             return level
         }
         if !detector.drifting {
-            // F1: the level 3 timeout must also fire after drift has cleared.
-            if fixes && level == 3 && now - shownAt >= 6 * min {
-                level3Timeout(now)
+            if level == 3 && now - shownAt >= 6 * Self.minute { level3Timeout(now); return level }
+            if level == 1 || level == 2 {
+                note(now, "Back near your baseline. Nudge cleared.")
+                selfCorrections += 1
+                level = 0
                 return level
             }
-            if level == 1 || level == 2 {
-                note(now, "Back near your baseline. Nudge cleared on its own.")
-                level = 0
-            }
+            if level == 0 { offerEnduranceBreak(now, endurance) }
             return level
         }
-        let pct = Int((detector.d * 100 + 0.5).rounded(.down))
         if level == 0 {
             if now < cooldownUntil || now < snoozeUntil { return 0 }
-            if now - lastDismissAt < 60 * min {
-                reason = "You dismissed the nudge at \(clock.label(lastDismissAt)). Repeating it won't help, so this time it's a break instead of another reminder."
-                note(now, "Drift again. Nudge was dismissed last time \u{2192} offer a break instead.", hi: true)
+            // Only a Posture past its Line now: the lead of an old drift may sit under it.
+            let open = detector.triggered.filter { (quietUntil[$0] ?? 0) <= now }
+            guard let p = open.first else {
+                offerEnduranceBreak(now, endurance)
+                return level
+            }
+            posture = p
+            dismissals.removeAll { now - $0 >= Self.dismissalMemory }
+            if dismissals.count >= 2 {
+                reason = "You've dismissed two nudges since \(clock.label(dismissals[0])). Another reminder won't help, so here's a break instead."
+                note(now, "\(p.name) again after two dismissed nudges \u{2192} offer a break instead.", hi: true)
+                dismissals = []
                 return show(3, now)
             }
-            reason = "Your head has been about \(pct)% lower than your own baseline for 1\u{00BD} minutes."
-            note(now, "Drift held 90 s (\u{2212}\(pct)%) \u{2192} level 1, corner nudge.", hi: true)
+            let value = detector.reading?.values[p] ?? 0
+            let far = (detector.scores[p] ?? 0) >= 2
+            reason = Self.reason(p, value: value, far: far)
+            note(now, "\(p.name) past your line \(far ? "5 s, well past it" : "20 s") (\(p.format(value))) \u{2192} level 1, corner nudge.", hi: true)
             return show(1, now)
         }
-        if level == 1 && now - shownAt >= 2 * min {
-            if sound {
-                note(now, "Nudge ignored 2 min \u{2192} level 2, one soft chime.", hi: true)
+        if level == 1 {
+            if sound && now - shownAt >= Self.chimeAfter {
+                note(now, "Nudge ignored 30 s \u{2192} level 2, one soft chime.", hi: true)
                 return show(2, now)
             }
-            note(now, "Nudge ignored 2 min, sound is off \u{2192} suggest a break.", hi: true)
+            if !sound && now - shownAt >= Self.breakAfterNudgeSilent {
+                reason = "You've stayed \(Self.phrase(posture)) through a nudge."
+                note(now, "Nudge ignored 90 s, sound is off \u{2192} suggest a break.", hi: true)
+                return show(3, now)
+            }
+        }
+        if level == 2 && now - shownAt >= Self.breakAfterChime {
+            reason = "You've stayed \(Self.phrase(posture)) through a nudge and a chime."
+            note(now, "Still there a minute after the chime \u{2192} level 3, suggest a break.", hi: true)
             return show(3, now)
         }
-        if level == 2 && now - shownAt >= 2 * min {
-            reason = "You've stayed leaned in through a nudge and a chime."
-            note(now, "Still drifting after chime \u{2192} level 3, suggest a break.", hi: true)
-            return show(3, now)
-        }
-        if level == 3 && now - shownAt >= 6 * min { level3Timeout(now) }
+        if level == 3 && now - shownAt >= 6 * Self.minute { level3Timeout(now) }
         return level
+    }
+
+    private mutating func offerEnduranceBreak(_ now: Double, _ endurance: Endurance?) {
+        guard !enduranceOffered, let e = endurance, e.due, let typical = e.typical,
+              now >= cooldownUntil, now >= snoozeUntil else { return }
+        enduranceOffered = true
+        posture = nil
+        let usual = Int((typical / 60).rounded()), been = Int((e.since / 60).rounded(.down))
+        reason = "Your posture usually holds about \(usual) minutes after a break. It's been \(been)."
+        note(now, "Endurance: usually \(usual) min, it's been \(been) \u{2192} suggest a break before the slouch.", hi: true)
+        show(3, now)
+    }
+
+    /// The Reason under "Why am I seeing this?" for a Nudge.
+    static func reason(_ p: Posture, value: Double, far: Bool) -> String {
+        let pct = Int((value * 100).rounded())
+        let when = far ? ", well past your line" : " for about 20 seconds"
+        switch p {
+        case .headDrop: return "Your head has been about \(pct)% lower than your own baseline\(when)."
+        case .leanIn: return "You've been about \(pct)% closer to the screen than your baseline\(when)."
+        case .sink: return "You've been sitting lower in your chair than your baseline\(when)."
+        case .sideLean: return "You've been leaning about \(Int(value.rounded()))° to one side\(when)."
+        }
+    }
+
+    static func phrase(_ p: Posture?) -> String {
+        switch p {
+        case .headDrop: "with your head low"
+        case .leanIn: "leaned in"
+        case .sink: "low in your chair"
+        case .sideLean: "leaning to one side"
+        case nil: "away from your baseline"
+        }
     }
 
     private mutating func level3Timeout(_ now: Double) {
@@ -107,6 +168,7 @@ public struct InterventionPolicy: Sendable {
         cooldownUntil = now + 10 * Self.minute
     }
 
+    @discardableResult
     private mutating func show(_ lv: Int, _ now: Double) -> Int {
         level = lv
         shownAt = now
@@ -123,9 +185,13 @@ public struct InterventionPolicy: Sendable {
         let lv = level
         switch response {
         case .dismissNudge:
-            lastDismissAt = now
-            cooldownUntil = now + 3 * min
-            note(now, "You dismissed level \(lv). Quiet for 3 min; won't repeat the same nudge.", hi: true)
+            dismissals.append(now)
+            if let p = posture {
+                quietUntil[p] = now + Self.quietFor
+                note(now, "You dismissed the \(p.name.lowercased()) nudge (level \(lv)). \(p.name) is quiet for 5 min.", hi: true)
+            } else {
+                note(now, "You dismissed level \(lv).", hi: true)
+            }
             level = 0
         case .startBreak:
             note(now, "Break accepted \u{2192} level 4, break in progress.", hi: true)
@@ -143,7 +209,7 @@ public struct InterventionPolicy: Sendable {
             level = 0
         case .breakDone:
             cooldownUntil = now + 10 * min
-            lastDismissAt = -.infinity
+            dismissals = []
             note(now, "Break confirmed by you. Won't prompt again for 10 min.", hi: true)
             level = 0
         case .breakSkipped:
@@ -151,8 +217,8 @@ public struct InterventionPolicy: Sendable {
             note(now, "Break skipped. Quiet for 10 min.")
             level = 0
         case .falseAlert:
-            cooldownUntil = now + 5 * min
-            note(now, "Marked as wrong \u{2192} alert line raised 2 points, on this Mac only.", hi: true)
+            // The Session loosens the Line and writes the note with the numbers.
+            if let p = posture { quietUntil[p] = now + Self.quietFor }
             level = 0
         }
     }

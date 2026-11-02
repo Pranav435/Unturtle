@@ -96,7 +96,7 @@ struct SharedStateChip: View {
         switch model.detectorState {
         case .ok: return (Theme.green.opacity(0.16), Theme.accent)
         case .drift: return (Theme.coral.opacity(0.06), Theme.coralInk)
-        case .unsure, .away: return (Theme.paper2, Theme.ink)
+        case .unsure, .away, .someoneElse: return (Theme.paper2, Theme.ink)
         case nil: return (Theme.paper2, Theme.muted)
         }
     }
@@ -110,25 +110,28 @@ struct SharedStateChip: View {
     }
 }
 
-/// "Head height 16% below your baseline, drifting".
+/// "Head drop at 60% of your line, fine".
 func sharedDriftDescription(_ model: AppModel) -> String {
-    guard model.mode != .calibrating, let d = model.drift else { return "Head height not measured, \(model.stateChip)" }
-    let pct = abs(Int((d * 100).rounded()))
-    let rel = d > 0 ? "\(pct)% below your baseline" : pct == 0 ? "at your baseline" : "\(pct)% above your baseline"
-    return "Head height \(rel), \(model.stateChip)"
+    guard model.mode != .calibrating, let p = model.furthest else { return "Not measuring, \(model.stateChip)" }
+    return "\(p.name) at \(model.furthestText) of your line, \(model.stateChip)"
 }
 
-/// Drift % (big, mono) and its chip.
+/// The furthest Posture as "% of your line" (big, mono), its name, and the chip (DECISIONS 32).
 struct SharedDriftReadout: View {
     let model: AppModel
     var size: CGFloat = 34
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.m) {
-            Text(model.driftText)
+            Text(model.furthestText)
                 .font(Theme.mono(size, .bold))
                 .foregroundStyle(model.detectorState == .drift ? Theme.coralInk : Theme.ink)
                 .contentTransition(.identity)
+            if let p = model.furthest {
+                Text("\(p.name.lowercased()) · of your line")
+                    .font(Theme.body(13))
+                    .foregroundStyle(Theme.muted)
+            }
             SharedStateChip(model: model)
         }
         .accessibilityElement(children: .ignore)
@@ -143,20 +146,36 @@ struct SharedPromptSection: View {
     private var level: Int { model.mode == .breaking && model.shownLevel == 0 ? 4 : model.shownLevel }
 
     var body: some View {
-        if level >= 1 {
+        if let scene = model.scenePrompt {
+            VStack(alignment: .leading, spacing: Theme.s) {
+                Text("Current prompt").font(Theme.mono(11, .bold)).foregroundStyle(Theme.muted).textCase(.uppercase)
+                Text(Copy.sceneTitle(scene)).font(Theme.heading(15))
+                Text(Copy.sceneBody).font(Theme.body(13)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: Theme.s) {
+                    Button(Copy.rebaseline) { model.rebaseline() }.a11yTitle(Copy.rebaseline).buttonStyle(PrimaryButtonStyle())
+                    Button(Copy.keepBaseline) { model.keepBaseline() }.a11yTitle(Copy.keepBaseline).buttonStyle(SharedControlStyle())
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Theme.m)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.line, lineWidth: 1))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Current prompt")
+        } else if level >= 1 {
             VStack(alignment: .leading, spacing: Theme.s) {
                 Text("Current prompt").font(Theme.mono(11, .bold)).foregroundStyle(Theme.muted).textCase(.uppercase)
                 switch level {
                 case 1, 2:
-                    Text(Copy.nudgeTitle).font(Theme.heading(15))
-                    Text(level == 1 ? Copy.nudgeSub : Copy.nudgeSubChime).font(Theme.body(13)).foregroundStyle(Theme.muted)
+                    Text(Copy.nudgeTitle(model.promptPosture)).font(Theme.heading(15))
+                    Text(level == 1 ? Copy.nudgeSub(model.promptPosture) : Copy.nudgeSubChime).font(Theme.body(13)).foregroundStyle(Theme.muted)
                     HStack(spacing: Theme.s) {
                         Button(Copy.dismiss) { model.respond(.dismissNudge) }.a11yTitle(Copy.dismiss).buttonStyle(SharedControlStyle())
                         Button(Copy.notSlouching) { model.respond(.notSlouching) }.a11yTitle(Copy.notSlouching).buttonStyle(SharedControlStyle())
                     }
                 case 3:
                     Text(Copy.breakTitle).font(Theme.heading(15)).fixedSize(horizontal: false, vertical: true)
-                    Text(Copy.breakSub).font(Theme.body(13)).foregroundStyle(Theme.muted)
+                    Text(Copy.breakSub(model.promptPosture)).font(Theme.body(13)).foregroundStyle(Theme.muted)
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: Theme.s) {
                             Button(Copy.startBreak) { model.startBreak() }.a11yTitle(Copy.startBreak).buttonStyle(PrimaryButtonStyle())

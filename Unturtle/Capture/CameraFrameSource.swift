@@ -9,6 +9,8 @@ nonisolated final class CameraFrameSource: NSObject, FrameSource, AVCaptureVideo
     private let queue = DispatchQueue(label: "com.unturtled.capture.camera")
     private let session = AVCaptureSession()
     private var configured = false
+    /// Capture queue only.
+    private var wantedFPS: Double?
 
     /// Built-in camera first, so a nearby iPhone (Continuity Camera) isn't picked by surprise.
     private static func device() -> AVCaptureDevice? {
@@ -32,6 +34,26 @@ nonisolated final class CameraFrameSource: NSObject, FrameSource, AVCaptureVideo
         }
     }
 
+    /// Only if the active format allows it; otherwise the rate is left as it is. A rate asked for
+    /// before the first start is applied once the session is configured.
+    func setFrameRate(_ fps: Double) {
+        queue.async { [self] in
+            wantedFPS = fps
+            applyFrameRate()
+        }
+    }
+
+    /// Capture queue only.
+    private func applyFrameRate() {
+        guard configured, let fps = wantedFPS, fps > 0, let device = (session.inputs.first as? AVCaptureDeviceInput)?.device else { return }
+        guard device.activeFormat.videoSupportedFrameRateRanges.contains(where: { $0.minFrameRate <= fps && fps <= $0.maxFrameRate }) else { return }
+        guard (try? device.lockForConfiguration()) != nil else { return }
+        defer { device.unlockForConfiguration() }
+        let duration = CMTime(value: 1, timescale: CMTimeScale(fps.rounded()))
+        device.activeVideoMinFrameDuration = duration
+        device.activeVideoMaxFrameDuration = duration
+    }
+
     private func configure() {
         guard let device = Self.device(), let input = try? AVCaptureDeviceInput(device: device) else { return }
         session.beginConfiguration()
@@ -44,6 +66,7 @@ nonisolated final class CameraFrameSource: NSObject, FrameSource, AVCaptureVideo
         if session.canAddOutput(output) { session.addOutput(output) }
         session.commitConfiguration()
         configured = true
+        applyFrameRate()
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {

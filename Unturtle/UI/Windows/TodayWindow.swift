@@ -6,13 +6,12 @@ struct TodayWindow: View {
 
     var body: some View {
         @Bindable var m = model
-        let s = model.stats
-        let values = [s.prompts, s.breaks, s.snoozed, s.dismissed, s.wrong]
+        let values = model.todayValues
         VStack(alignment: .leading, spacing: Theme.l) {
             Text(Copy.todayTitle).font(Theme.title(26))
 
             HStack(alignment: .top, spacing: Theme.m) {
-                ForEach(0..<5, id: \.self) { i in
+                ForEach(0..<values.count, id: \.self) { i in
                     VStack(alignment: .leading, spacing: 6) {
                         Text("\(values[i])").font(Theme.mono(38, .bold))
                         Text(Copy.statLabels[i]).font(Theme.body(13)).foregroundStyle(Theme.muted)

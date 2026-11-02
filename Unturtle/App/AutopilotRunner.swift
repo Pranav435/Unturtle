@@ -59,7 +59,7 @@ final class AutopilotRunner {
         case "meeting-on": out("HELD \(s.held) level=\(s.policy.level) shown=\(s.shownLevel)")
         case "end":
             for e in s.policy.log { out("LOG \(s.label(e.now)) \(e.hi ? "*" : " ") \(e.text)") }
-            out("STATS prompts=\(s.stats.prompts) breaks=\(s.stats.breaks) dismissed=\(s.stats.dismissed) snoozed=\(s.stats.snoozed) wrong=\(s.stats.wrong)")
+            out("STATS prompts=\(s.stats.prompts) corrected=\(s.stats.corrected) breaks=\(s.stats.breaks) dismissed=\(s.stats.dismissed) snoozed=\(s.stats.snoozed) wrong=\(s.stats.wrong)")
         default: break
         }
     }

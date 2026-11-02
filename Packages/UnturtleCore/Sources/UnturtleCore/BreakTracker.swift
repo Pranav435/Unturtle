@@ -30,7 +30,7 @@ public struct BreakTracker: Sendable, Equatable {
     }
 
     /// Advances the countdown and returns the signals that became true on this tick, in order.
-    public mutating func tick(detector: DriftDetector, dtSim: Double) -> [Signal] {
+    public mutating func tick(detector: PostureDetector, dtSim: Double) -> [Signal] {
         left = max(0, left - dtSim)
         var out: [Signal] = []
         if !stood && detector.stood { stood = true; out.append(.stood) }

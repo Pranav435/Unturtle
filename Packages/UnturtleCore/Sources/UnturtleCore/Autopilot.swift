@@ -1,4 +1,4 @@
-// The Autopilot script (demo.js's order) as data. The App runs it through Session
+// The Autopilot script as data. The App runs it through Session
 // actions and view state, prints "MARK <name> <seconds>", and fails on any 60 s wait.
 
 public enum Autopilot {
@@ -38,6 +38,10 @@ public enum Autopilot {
         Step(delay: 0, waitFor: .level(1), action: nil, mark: "level1"),
         Step(delay: 0, waitFor: .level(2), action: nil, mark: "level2"),
         Step(delay: 1.4, waitFor: nil, action: .session(.dismissNudge), mark: "dismissed"),
+        // That Posture is quiet for 5 min; the next nudge is a normal one (DECISIONS 33).
+        Step(delay: 0, waitFor: .level(1), action: nil, mark: "level1-again"),
+        Step(delay: 0.6, waitFor: nil, action: .session(.dismissNudge), mark: "dismissed-again"),
+        // Two dismissals within the hour: the next prompt is a Break suggestion.
         Step(delay: 0, waitFor: .level(3), action: nil, mark: "level3"),
         Step(delay: 1.3, waitFor: nil, action: .openWhy, mark: "why"),
         Step(delay: 3.6, waitFor: nil, action: .session(.startBreak), mark: "break"),

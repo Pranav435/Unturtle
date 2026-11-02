@@ -3,9 +3,14 @@ import Foundation
 import UnturtleCore
 import Vision
 
-/// Vision body pose → Landmarks, on the capture queue. Not thread-safe; one queue only.
+/// Vision body pose + face rectangles → values, on the capture queue. Not thread-safe; one queue only.
 nonisolated final class PoseEstimator {
-    private let request = VNDetectHumanBodyPoseRequest()
+    private let bodyRequest = VNDetectHumanBodyPoseRequest()
+    private let faceRequest: VNDetectFaceRectanglesRequest = {
+        let r = VNDetectFaceRectanglesRequest()
+        r.revision = VNDetectFaceRectanglesRequestRevision3  // has pitch
+        return r
+    }()
 
     private static let joints: [(Landmarks.Joint, VNHumanBodyPoseObservation.JointName)] = [
         (.nose, .nose), (.leftEar, .leftEar), (.rightEar, .rightEar),
@@ -14,15 +19,19 @@ nonisolated final class PoseEstimator {
         (.leftWrist, .leftWrist), (.rightWrist, .rightWrist),
     ]
 
-    func estimate(_ buffer: CVPixelBuffer) -> Landmarks? {
+    /// Every body and face in one frame. Bodies are in no particular order.
+    func analyse(_ buffer: CVPixelBuffer) -> (people: [Landmarks], faces: [FaceBox]) {
         let handler = VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up, options: [:])
-        do { try handler.perform([request]) } catch { return nil }
-        guard let observations = request.results, !observations.isEmpty else { return nil }
-        // Several people: keep the one with the widest shoulders.
-        let best = observations.max { Self.shoulderWidth($0) < Self.shoulderWidth($1) }!
-        guard let points = try? best.recognizedPoints(.all) else { return nil }
+        do { try handler.perform([bodyRequest, faceRequest]) } catch { return ([], []) }
+        let people = (bodyRequest.results ?? []).compactMap(Self.landmarks)
+        let faces = (faceRequest.results ?? []).map(Self.faceBox)
+        return (people, faces)
+    }
+
+    private static func landmarks(_ o: VNHumanBodyPoseObservation) -> Landmarks? {
+        guard let points = try? o.recognizedPoints(.all) else { return nil }
         var mapped: [Landmarks.Joint: Landmarks.Point] = [:]
-        for (joint, name) in Self.joints {
+        for (joint, name) in joints {
             guard let p = points[name] else { continue }
             // Vision's origin is lower-left; Landmarks are top-left (y' = 1 − y).
             mapped[joint] = Landmarks.Point(x: Double(p.location.x), y: 1 - Double(p.location.y), confidence: Double(p.confidence))
@@ -30,9 +39,13 @@ nonisolated final class PoseEstimator {
         return Landmarks(mapped)
     }
 
-    private static func shoulderWidth(_ o: VNHumanBodyPoseObservation) -> Double {
-        guard let l = try? o.recognizedPoint(.leftShoulder), let r = try? o.recognizedPoint(.rightShoulder),
-              l.confidence > 0, r.confidence > 0 else { return 0 }
-        return hypot(Double(l.location.x - r.location.x), Double(l.location.y - r.location.y))
+    private static func faceBox(_ o: VNFaceObservation) -> FaceBox {
+        let b = o.boundingBox
+        func degrees(_ n: NSNumber?) -> Double? { n.map { $0.doubleValue * 180 / .pi } }
+        return FaceBox(
+            x: Double(b.minX), y: 1 - Double(b.minY + b.height), w: Double(b.width), h: Double(b.height),
+            roll: degrees(o.roll), yaw: degrees(o.yaw), pitch: degrees(o.pitch),
+            confidence: Double(o.confidence)
+        )
     }
 }

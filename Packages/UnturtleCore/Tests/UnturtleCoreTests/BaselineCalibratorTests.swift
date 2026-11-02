@@ -1,51 +1,71 @@
 import Testing
 @testable import UnturtleCore
+import UnturtleReplay
 
 @Suite struct BaselineCalibratorTests {
-    private func f(neck: Double = 0.8, vis: Double = 0.95) -> Features {
-        Features(neck: neck, nose: 0.6, tilt: 2, sw: 0.3, shY: 0.7, vis: vis, plausible: true)
+    @Test func stepsAreComfortableGetReadySlouchDone() {
+        var c = BaselineCalibrator()
+        var steps: [BaselineCalibrator.Step] = []
+        for _ in 0..<340 { if let s = c.add(geometry(me), dtSim: 0.1) { steps.append(s) } }
+        #expect(steps == [.getReady, .slouch, .done])
+        #expect(c.total == 33)
     }
 
-    @Test func finishesAtTwentySimSeconds() {
-        var c = BaselineCalibrator(gates: .mediaPipe)
-        for _ in 0..<19 { let done = c.add(f(), dtSim: 1); #expect(done == false) }
-        let last = c.add(f(), dtSim: 1)
-        #expect(last)
-        #expect(c.steady == 20)
-    }
-
-    @Test func nilWithFewerThanTenSteadySamples() {
-        var c = BaselineCalibrator(gates: .mediaPipe)
-        for i in 0..<20 { _ = c.add(i < 9 ? f() : nil, dtSim: 1) }
-        #expect(c.steady == 9)
+    @Test func tooFewSteadySamplesFails() {
+        var c = BaselineCalibrator()
+        for i in 0..<330 { _ = c.add(i < 9 ? geometry(me) : nil, dtSim: 0.1) }
         #expect(c.baseline() == nil)
-        _ = c.add(f(), dtSim: 1)
-        #expect(c.baseline() != nil)
     }
 
-    @Test func medianIsSortedFloorHalf() throws {
-        var c = BaselineCalibrator(gates: .mediaPipe)
-        for v in [3, 1, 11, 5, 9, 7, 2, 10, 4, 8, 6] { _ = c.add(f(neck: Double(v)), dtSim: 1) }
-        #expect(try #require(c.baseline()).neck == 6)
-        // Even count: sorted[floor(10/2)] = the upper middle.
-        var e = BaselineCalibrator(gates: .mediaPipe)
-        for v in 1...10 { _ = e.add(f(neck: Double(v)), dtSim: 1) }
-        let b = try #require(e.baseline())
-        #expect(b.neck == 6)
-        #expect(b.n == 10)
-        #expect(b.nose == 0.6 && b.tilt == 2 && b.shY == 0.7)
+    @Test func handNearFaceAndRaisedArmsDontCount() {
+        var c = BaselineCalibrator()
+        for _ in 0..<200 { _ = c.add(geometry(me.with { $0.wristNearFace = true }), dtSim: 0.1) }
+        #expect(c.steady == 0)
     }
 
-    @Test func visibilityGateExcludesLowConfidenceFrames() {
-        var vision = BaselineCalibrator(gates: .vision)
-        _ = vision.add(f(vis: 0.4), dtSim: 1)   // not > 0.4
-        _ = vision.add(f(vis: 0.41), dtSim: 1)
-        #expect(vision.steady == 1)
-        var mp = BaselineCalibrator(gates: .mediaPipe)
-        _ = mp.add(f(vis: 0.5), dtSim: 1)
-        _ = mp.add(Features(neck: 0.8, nose: 0.6, tilt: 0, sw: 0.3, shY: 0.7, vis: 0.95, plausible: false), dtSim: 1)
-        #expect(mp.steady == 0)
-        mp.reset()
-        #expect(mp.t == 0)
+    @Test func baselineIsTheComfortablePosture() {
+        let b = testBase
+        #expect(abs(b.refs.shY - me.shY) < 1e-9)
+        #expect(abs(b.refs.faceH! - me.faceH) < 1e-9)
+        #expect(abs(b.faceRatio! - 1 / me.build) < 1e-9)
+        #expect(abs(b.refs.headNose! - 1.15) < 1e-9)   // nose 1.15 face heights above the shoulders
+        #expect(b.refs.headEar[.both] != nil)
+    }
+
+    @Test func aClearSlouchPlacesTheLineHalfwayToIt() {
+        let b = calibrated(slouch: me.with { $0.headDrop = 0.3 })
+        #expect(abs(b.line(.headDrop) - 0.15) < 1e-9)
+        #expect(b.line(.leanIn) == Posture.leanIn.defaultLine)   // the slouch didn't move it
+    }
+
+    @Test func aSlouchJustPastTheFloorStillCrossesTheLine() {
+        // 0.10 is past 1.25 × the 7% floor, so the Line is the floor, below the slouch.
+        let b = calibrated(slouch: me.with { $0.headDrop = 0.10 })
+        #expect(b.line(.headDrop) == Posture.headDrop.minLine)
+    }
+
+    @Test func linesStayWithinTheirLimits() {
+        let b = calibrated(slouch: me.with { $0.headDrop = 0.95; $0.sideLean = 60 })
+        #expect(b.line(.headDrop) == Posture.headDrop.maxLine)
+        #expect(b.line(.sideLean) == Posture.sideLean.maxLine)
+    }
+
+    @Test func aWobblyCalibrationLoosensTheFloor() {
+        let calm = (0..<200).map { Double($0 % 2 == 0 ? 0.05 : -0.05) }
+        #expect(BaselineCalibrator.line(.headDrop, calm: calm, slouch: []) > 0.2)
+        #expect(BaselineCalibrator.line(.headDrop, calm: Array(repeating: 0, count: 200), slouch: []) == 0.12)
+    }
+
+    @Test func rebaselineIsTenSecondsAndKeepsTheLines() {
+        let old = calibrated(slouch: me.with { $0.headDrop = 0.3 })
+        var c = BaselineCalibrator(kind: .rebaseline)
+        var steps: [BaselineCalibrator.Step] = []
+        let moved = me.with { $0.shY = 0.86 }
+        for _ in 0..<101 { if let s = c.add(geometry(moved), dtSim: 0.1) { steps.append(s) } }
+        #expect(steps == [.done])
+        let b = c.baseline(previous: old)!
+        #expect(b.lines == old.lines)
+        #expect(abs(b.refs.shY - 0.86) < 1e-9)
+        #expect(b.calibrated == b.refs)
     }
 }

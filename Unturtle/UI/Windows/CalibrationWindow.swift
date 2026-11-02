@@ -5,9 +5,10 @@ struct CalibrationWindow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.m) {
-            Text(Copy.calibrationTitle).font(Theme.title(24))
+            Text(Copy.calibrationTitle(model.calibrationStep, rebaseline: model.rebaselining)).font(Theme.title(24))
                 .fixedSize(horizontal: false, vertical: true)
-            Text(Copy.calibrationBody).font(Theme.body(15))
+                .accessibilityAddTraits(.isHeader)
+            Text(Copy.calibrationBody(model.calibrationStep, rebaseline: model.rebaselining)).font(Theme.body(15))
                 .fixedSize(horizontal: false, vertical: true)
 
             ZStack(alignment: .leading) {
