@@ -51,10 +51,16 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
     private var mirrorWanted = false
     /// False once stop() is called, so frames already queued on the capture queue are dropped.
     private var running = false
-    private var lastAnalysed: Double = -.infinity
+    /// Host time the next frame is due for pose analysis. Capture queue only.
+    private var nextAnalysis: Double = -.infinity
     private var msCount = 0
-    /// At most 10 analysed frames per second.
-    private let minInterval = 1.0 / 10.0 - 0.003
+    /// Pose analysis rate: 20 Hz while the Break room's mirror is wanted, so the Ghost, the
+    /// joints and the move checks follow quick moves (15–18 ms a frame on an M4, about 30% of one
+    /// core, during breaks only); 10 Hz otherwise.
+    private static let breakRate = 20.0
+    private static let monitorRate = 10.0
+    /// Frame times jitter by a millisecond or two; a frame this early still counts as due.
+    private static let dueSlack = 0.003
 
     /// Analysed frames and checks not yet drained; the oldest is dropped past `pendingCap`.
     private var pendingFrames: [PoseFrame] = []
@@ -128,8 +134,9 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
     }
 
     /// The Break room says whether it is on screen. Wanted → every frame (30 fps) goes through
-    /// the MirrorRenderer into the single mirror slot. Not wanted → the slot is emptied and the
-    /// source drops back to 15 fps. Pose analysis stays capped at 10 Hz either way.
+    /// the MirrorRenderer into the single mirror slot, and pose analysis runs at 20 Hz (two frames
+    /// in three). Not wanted → the slot is emptied, the source drops back to 15 fps and analysis
+    /// to 10 Hz.
     func setMirrorWanted(_ wanted: Bool) {
         let fps: Double = lock.withLock {
             mirrorWanted = wanted
@@ -151,8 +158,9 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
     private func handle(_ buffer: CVPixelBuffer) {
         guard lock.withLock({ running }) else { return }
         let now = CACurrentMediaTime()
-        // The mirror runs on every frame, before the 10 Hz analysis cap.
-        if lock.withLock({ mirrorWanted }) {
+        let wanted = lock.withLock { mirrorWanted }
+        // The mirror runs on every frame, before the analysis rate applies.
+        if wanted {
             let rendered = mirror.render(buffer)
             let keep = lock.withLock { () -> Bool in
                 let k = mirrorWanted && running
@@ -161,8 +169,11 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
             }
             if !keep { mirror.releasePool() }   // a render in flight when the room closed
         }
-        guard now - lastAnalysed >= minInterval else { return }
-        lastAnalysed = now
+        // Frames are analysed on a schedule, not after a minimum gap, so a 30 fps camera gives
+        // 20 Hz (frames 33 and 67 ms apart) rather than 15. A late frame resets the schedule to
+        // now instead of letting frames bunch up to catch up.
+        guard now >= nextAnalysis - Self.dueSlack else { return }
+        nextAnalysis = max(nextAnalysis + 1 / (wanted ? Self.breakRate : Self.monitorRate), now)
         let t0 = CACurrentMediaTime()
         let (people, faces) = pose.analyse(buffer)
         let ms = (CACurrentMediaTime() - t0) * 1000

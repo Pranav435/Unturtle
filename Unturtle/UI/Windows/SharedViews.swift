@@ -187,7 +187,7 @@ struct SharedPromptSection: View {
 
     private static func moveIndex(_ phase: GuidedBreak.Phase) -> Int? {
         switch phase {
-        case .watch(let i), .move(let i): i
+        case .watch(let i), .move(let i), .upNext(let i): i
         default: nil
         }
     }
@@ -265,7 +265,7 @@ struct SharedPromptSection: View {
                         }
                     } else {
                         Text(Copy.breakingTitle).font(Theme.heading(15))
-                        if let g = model.guided, let m = g.current, let i = Self.moveIndex(g.phase) {
+                        if let g = model.guided, let m = g.current ?? g.upcoming, let i = Self.moveIndex(g.phase) {
                             Text("\(Copy.roomMoveOf(i + 1, g.routine.moves.count)) · \(m.name)").font(Theme.body(13)).foregroundStyle(Theme.secondaryText)
                         }
                         Button(Copy.roomEndBreak) { model.leaveBreak() }.a11yTitle(Copy.roomEndBreak).buttonStyle(SharedControlStyle())

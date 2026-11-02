@@ -47,11 +47,6 @@ struct GhostOverlay: View {
     private static let defaultMid = CGPoint(x: 0.5, y: 0.58)
     private static let defaultWidth = 0.28
 
-    // Body proportions, in shoulder widths.
-    private static let limbThickness = 0.165
-    private static let neckThickness = 0.2
-    private static let headSize = CGSize(width: 0.40, height: 0.50)
-    private static let torsoLength = 1.3
     private static let easeSeconds = 0.2
     private static let rippleSeconds = 0.55
 
@@ -110,104 +105,14 @@ struct GhostOverlay: View {
 
         if let move {
             let pose = reduceMotion ? move.ghost.target : move.ghost.pose(at: t)
-            drawGhost(&context, pose: pose, origin: origin, unit: unit, green: green)
+            GhostFigure.draw(&context, pose: pose, origin: origin, unit: unit, green: green)
             drawPulses(&context, move: move, pose: pose, origin: origin, unit: unit, green: green, now: now)
         }
         if let lm { drawUser(&context, lm, map: map, now: now) }
     }
 
-    /// Ghost x uses the same convention as `Landmarks` (raw image space); the mirror flips it.
-    private func gp(_ v: SIMD2<Double>, _ origin: CGPoint, _ unit: Double) -> CGPoint {
-        CGPoint(x: origin.x - v.x * unit, y: origin.y + v.y * unit)
-    }
-
-    private func circle(_ c: CGPoint, _ r: Double) -> Path {
-        Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
-    }
-
-    private func capsule(_ a: CGPoint, _ b: CGPoint, _ thickness: Double) -> Path {
-        var p = Path()
-        p.move(to: a); p.addLine(to: b)
-        return p.strokedPath(StrokeStyle(lineWidth: thickness, lineCap: .round, lineJoin: .round))
-    }
-
-    /// The figure as outlines: one for torso, neck and head, and one per arm. Arms are separate so
-    /// an arm across the chest (Cross-body reach) reads in front of the torso instead of merging into it.
-    private func figure(_ pose: GhostPose, origin: CGPoint, unit: Double) -> (body: Path, arms: [Path], top: CGFloat, bottom: CGFloat) {
-        let n = GhostClip.neutral.joints
-        func j(_ k: Landmarks.Joint) -> SIMD2<Double> { pose.joints[k] ?? n[k]! }
-        func m(_ v: SIMD2<Double>) -> CGPoint { gp(v, origin, unit) }
-        let sl = j(.leftShoulder), sr = j(.rightShoulder)
-        let midY = (sl.y + sr.y) / 2
-
-        // Torso: from the shoulder line down to about 1.3 shoulder widths, narrowing a little,
-        // with a trapezius slope up to the neck. When the whole body rises (standing) the hips rise too.
-        let rise = min(1, max(0, (-midY - 0.25) / 0.25))
-        let by = Self.torsoLength + rise * rise * (3 - 2 * rise) * midY
-        let out = SIMD2<Double>(sl.x - sr.x, sl.y - sr.y)
-        let dir = out / max(0.001, (out.x * out.x + out.y * out.y).squareRoot())
-        let tl = sl + dir * 0.05, tr = sr - dir * 0.05
-        let neckL = SIMD2<Double>(0.13, midY - 0.3), neckR = SIMD2<Double>(-0.13, midY - 0.3)
-        var p = Path()
-        p.move(to: m(tl))
-        p.addQuadCurve(to: m([0.37, by - 0.18]), control: m([0.47, by * 0.5]))
-        p.addQuadCurve(to: m([0.19, by]), control: m([0.35, by]))
-        p.addLine(to: m([-0.19, by]))
-        p.addQuadCurve(to: m([-0.37, by - 0.18]), control: m([-0.35, by]))
-        p.addQuadCurve(to: m(tr), control: m([-0.47, by * 0.5]))
-        p.addQuadCurve(to: m(neckR), control: m(SIMD2((tr.x + neckR.x) / 2 + 0.04, (tr.y + neckR.y) / 2 - 0.04)))
-        p.addLine(to: m(neckL))
-        p.addQuadCurve(to: m(tl), control: m(SIMD2((tl.x + neckL.x) / 2 - 0.04, (tl.y + neckL.y) / 2 - 0.04)))
-        p.closeSubpath()
-
-        // Head: centred near ear height, rolled; yaw squashes the width.
-        let headC: SIMD2<Double> = (j(.leftEar) + j(.rightEar)) / 2 + [0, 0.03]
-        let hc = m(headC)
-        let squash = max(0.35, cos(pose.headYaw * .pi / 180))
-        let hw = unit * Self.headSize.width * squash, hh = unit * Self.headSize.height
-        // Mirroring flips the sense of a roll.
-        let place = CGAffineTransform(rotationAngle: -pose.headRoll * .pi / 180).concatenating(CGAffineTransform(translationX: hc.x, y: hc.y))
-        var head = Path(ellipseIn: CGRect(x: -hw / 2, y: -hh / 2, width: hw, height: hh)).applying(place)
-        // A small nose nub shows which way the head faces when it turns.
-        head = head.union(circle(m(j(.nose) + [0, -0.03]), unit * 0.05))
-
-        // Neck: from between the shoulders up into the head.
-        p = p.union(capsule(m(SIMD2((sl.x + sr.x) / 2, midY - 0.1)), hc, unit * Self.neckThickness))
-        p = p.union(head)
-
-        // Arms and hands, each its own outline.
-        let t = unit * Self.limbThickness
-        let arms = [(Landmarks.Joint.leftShoulder, Landmarks.Joint.leftElbow, Landmarks.Joint.leftWrist),
-                    (.rightShoulder, .rightElbow, .rightWrist)].map { s, e, w in
-            capsule(m(j(s)), m(j(e)), t)
-                .union(capsule(m(j(e)), m(j(w)), t * 0.92))
-                .union(circle(m(j(w)), t * 0.62))
-                .union(circle(m(j(s)), t * 0.78))
-        }
-        return (p, arms, hc.y - hh / 2, m([0, by]).y)
-    }
-
-    private func drawGhost(_ context: inout GraphicsContext, pose: GhostPose, origin: CGPoint, unit: Double, green: Double) {
-        let f = figure(pose, origin: origin, unit: unit)
-        let fill = GraphicsContext.Shading.linearGradient(
-            Gradient(colors: [.white.opacity(0.30), .white.opacity(0.20)]),
-            startPoint: CGPoint(x: origin.x, y: f.top), endPoint: CGPoint(x: origin.x, y: f.bottom))
-
-        // Body first, then each arm over it: soft fill, a glow (the outline stroked a few times,
-        // wider and fainter each time: cheaper than a blur), then a brighter rim. White fades out as green fades in.
-        for part in [f.body] + f.arms {
-            context.fill(part, with: fill)
-            func stroke(_ width: Double, _ opacity: Double) {
-                let style = StrokeStyle(lineWidth: width, lineJoin: .round)
-                if green < 1 { context.stroke(part, with: .color(.white.opacity(opacity * (1 - green))), style: style) }
-                if green > 0 { context.stroke(part, with: .color(Theme.green.opacity(min(1, opacity * 1.4) * green)), style: style) }
-            }
-            stroke(unit * 0.16, 0.05)
-            stroke(unit * 0.10, 0.08)
-            stroke(unit * 0.055, 0.14)
-            stroke(max(2, unit * 0.014), 0.8)
-        }
-    }
+    private func gp(_ v: SIMD2<Double>, _ origin: CGPoint, _ unit: Double) -> CGPoint { GhostFigure.point(v, origin, unit) }
+    private func circle(_ c: CGPoint, _ r: Double) -> Path { GhostFigure.circle(c, r) }
 
     /// Joints to point at: those the move checks once matched, else the limb that moves.
     private func targetJoints(_ move: Move) -> Set<Landmarks.Joint> {

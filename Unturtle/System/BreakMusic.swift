@@ -5,8 +5,10 @@ import Foundation
 /// synthesised in real time by one `AVAudioSourceNode`; there are no audio files.
 ///
 /// Layers, by intensity: pad always; kick and sub-bass fade in from 0.35 to 0.7; shaker and
-/// pluck arpeggio fade in from 0.7 to 1. Intensity moves over one beat (0.5 s). Cue tones (a
-/// tick per rep, a rising E5 to A5 chime for a finished hold) play on top. Master is about
+/// pluck arpeggio fade in from 0.7 to 1. Intensity moves over one beat (0.5 s). Cue tones play on
+/// top, all in D major and short: Go (a D5 + A5 fifth), matched (a soft A4 → D5 glide up), lost
+/// (D5 → A4, down and softer), a hold's last 3 s (one woody tick each) and a finished move (a
+/// bright F♯5-A5-D6 chime). No tone per rep. Cue tones follow the music's mute. Master is about
 /// -18 dBFS, kept under the Chime. Nothing is written anywhere.
 final class BreakMusic {
     private let synth = Synth()
@@ -60,8 +62,15 @@ final class BreakMusic {
         source = nil
     }
 
-    func tick() { synth.triggerTick() }
-    func chime() { synth.triggerChime() }
+    /// A move starts counting.
+    func go() { synth.trigger(.go) }
+    /// A hold's pose is matched, or lost (after the loss debounce).
+    func matched() { synth.trigger(.matched) }
+    func lost() { synth.trigger(.lost) }
+    /// One of the last 3 s of a hold.
+    func tick() { synth.trigger(.tick) }
+    /// A hold or the last rep completed.
+    func chime() { synth.trigger(.chime) }
 }
 
 /// The real-time voice. State touched by the audio thread is private to it; the few values the
@@ -70,9 +79,13 @@ final class BreakMusic {
 nonisolated final class Synth: @unchecked Sendable {
     static let sampleRate = 48_000.0
 
+    /// A cue tone, by its counter's slot in `counters`.
+    nonisolated enum Cue: Int { case tick = 0, chime = 1, go = 3, matched = 4, lost = 5 }
+    private static let resetSlot = 2
+
     // Shared with the main thread.
     private let shared = UnsafeMutablePointer<Float>.allocate(capacity: 4)   // intensity, fadeOut, silenced
-    private let counters = UnsafeMutablePointer<Int32>.allocate(capacity: 4) // tick, chime, reset
+    private let counters = UnsafeMutablePointer<Int32>.allocate(capacity: 8) // tick, chime, reset, go, matched, lost
 
     // Audio thread only.
     private var n = 0
@@ -82,8 +95,17 @@ nonisolated final class Synth: @unchecked Sendable {
     private var seenTick: Int32 = 0
     private var seenChime: Int32 = 0
     private var seenReset: Int32 = 0
+    private var seenGo: Int32 = 0
+    private var seenMatched: Int32 = 0
+    private var seenLost: Int32 = 0
     private var tickAt = -1_000_000
     private var chimeAt = -1_000_000
+    private var goAt = -1_000_000
+    private var matchedAt = -1_000_000
+    private var lostAt = -1_000_000
+    /// The glides' running phases (0..<1), so their pitch can move without clicks.
+    private var matchedPhase = 0.0
+    private var lostPhase = 0.0
     private var seed: UInt32 = 12345
     private var lastNoise = 0.0
     private var lp1 = 0.0
@@ -101,7 +123,7 @@ nonisolated final class Synth: @unchecked Sendable {
 
     init() {
         shared.initialize(repeating: 0, count: 4)
-        counters.initialize(repeating: 0, count: 4)
+        counters.initialize(repeating: 0, count: 8)
         shared[0] = 0.7
     }
 
@@ -113,9 +135,9 @@ nonisolated final class Synth: @unchecked Sendable {
     func setIntensity(_ v: Double) { shared[0] = Float(min(1, max(0, v))) }
     func setFade(out: Bool) { shared[1] = out ? 1 : 0 }
     func setSilenced(_ s: Bool) { shared[2] = s ? 1 : 0 }
-    func triggerTick() { counters[0] &+= 1 }
-    func triggerChime() { counters[1] &+= 1 }
-    func reset() { counters[2] &+= 1 }
+    /// Main thread: one counter bump. The audio thread notices the change at its next buffer.
+    func trigger(_ cue: Cue) { counters[cue.rawValue] &+= 1 }
+    func reset() { counters[Self.resetSlot] &+= 1 }
 
     func makeRenderBlock() -> AVAudioSourceNodeRenderBlock {
         { [self] _, _, frames, abl in
@@ -136,15 +158,19 @@ nonisolated final class Synth: @unchecked Sendable {
 
     private func render(_ frames: Int, _ buffers: UnsafeMutableAudioBufferListPointer) {
         let sr = Self.sampleRate
-        if counters[2] != seenReset {
-            seenReset = counters[2]
+        if counters[Self.resetSlot] != seenReset {
+            seenReset = counters[Self.resetSlot]
             n = 0; lastBar = -1; gain = 0
             for k in 0..<padFreq.count { padFreq[k] = 0 }   // in place: no allocation on the audio thread
             tickAt = -1_000_000; chimeAt = -1_000_000
+            goAt = -1_000_000; matchedAt = -1_000_000; lostAt = -1_000_000
             lp1 = 0; lp2 = 0
         }
-        if counters[0] != seenTick { seenTick = counters[0]; tickAt = n }
-        if counters[1] != seenChime { seenChime = counters[1]; chimeAt = n }
+        if counters[Cue.tick.rawValue] != seenTick { seenTick = counters[Cue.tick.rawValue]; tickAt = n }
+        if counters[Cue.chime.rawValue] != seenChime { seenChime = counters[Cue.chime.rawValue]; chimeAt = n }
+        if counters[Cue.go.rawValue] != seenGo { seenGo = counters[Cue.go.rawValue]; goAt = n }
+        if counters[Cue.matched.rawValue] != seenMatched { seenMatched = counters[Cue.matched.rawValue]; matchedAt = n; matchedPhase = 0 }
+        if counters[Cue.lost.rawValue] != seenLost { seenLost = counters[Cue.lost.rawValue]; lostAt = n; lostPhase = 0 }
 
         let targetIntensity = Double(shared[0])
         let fading = shared[1] > 0.5
@@ -243,19 +269,43 @@ nonisolated final class Synth: @unchecked Sendable {
 
             mix *= gain
 
-            // Cue tones.
+            // Cue tones. Each ends once its envelope is below about -45 dB, so nothing clicks.
+            // Peaks before the 0.8 cue gain: Go 0.45, tick 0.3, matched 0.28, lost 0.2, the
+            // finished-move chime about 0.8 where its three notes overlap.
             var cue = 0.0
+            // Tick (a hold's last 3 s): a short, woody E6 with an E5 body.
             let tt = Double(n - tickAt) / sr
-            if tt >= 0, tt < 0.03 {
-                cue += 0.5 * sin(2 * .pi * 1200 * tt) * exp(-tt / 0.008) * min(1, tt / 0.001)
+            if tt >= 0, tt < 0.1 {
+                let env = exp(-tt / 0.018) * min(1, tt / 0.001)
+                cue += 0.3 * env * (0.7 * sin(2 * .pi * 1318.51 * tt) + 0.3 * sin(2 * .pi * 659.26 * tt))
             }
+            // Go: D5 and A5 struck together.
+            let gt = Double(n - goAt) / sr
+            if gt >= 0, gt < 0.6 {
+                let env = exp(-gt / 0.12) * min(1, gt / 0.004)
+                cue += 0.45 * env * (0.55 * sin(2 * .pi * 587.33 * gt) + 0.45 * sin(2 * .pi * 880 * gt)
+                                     + 0.08 * sin(4 * .pi * 880 * gt))
+            }
+            // Matched: a soft glide up, A4 → D5 in 120 ms.
+            let mt = Double(n - matchedAt) / sr
+            if mt >= 0, mt < 0.6 {
+                cue += 0.28 * glide(&matchedPhase, from: 440, to: 587.33, over: 0.12, t: mt, decay: 0.12)
+            }
+            // Lost: the same glide down, D5 → A4 in 150 ms, softer.
+            let lt = Double(n - lostAt) / sr
+            if lt >= 0, lt < 0.5 {
+                cue += 0.2 * glide(&lostPhase, from: 587.33, to: 440, over: 0.15, t: lt, decay: 0.1)
+            }
+            // Finished move: F♯5, A5, D6, 90 ms apart, ringing.
             let ct = Double(n - chimeAt) / sr
-            if ct >= 0, ct < 1.2 {
-                cue += chimeNote(659.25, ct)
-                if ct >= 0.16 { cue += chimeNote(880, ct - 0.16) }
+            if ct >= 0, ct < 1.8 {
+                cue += chimeNote(739.99, ct)
+                if ct >= 0.09 { cue += chimeNote(880, ct - 0.09) }
+                if ct >= 0.18 { cue += chimeNote(1174.66, ct - 0.18) }
             }
-            let silenceCue = silenced ? 0.0 : 1.0
-            cue *= (fading ? 0 : 1) * silenceCue
+            // Mute or Break music off silences the cues too. The summary's fade doesn't: the last
+            // move's chime arrives in the same batch as the summary.
+            if silenced { cue = 0 }
 
             let out = Float(tanh(mix + cue * 0.8) * master)
             for b in 0..<buffers.count {
@@ -266,8 +316,18 @@ nonisolated final class Synth: @unchecked Sendable {
         }
     }
 
+    /// One bell-ish note of the finished-move chime: a little 2nd and 3rd harmonic for brightness.
     private func chimeNote(_ f: Double, _ t: Double) -> Double {
-        let env = exp(-t / 0.18) * min(1, t / 0.008)
-        return 0.6 * env * (sin(2 * .pi * f * t) + 0.15 * sin(4 * .pi * f * t))
+        let env = exp(-t / 0.28) * min(1, t / 0.006)
+        return 0.36 * env * (sin(2 * .pi * f * t) + 0.22 * sin(4 * .pi * f * t) + 0.06 * sin(6 * .pi * f * t))
+    }
+
+    /// A sine whose pitch moves from `from` to `to` (Hz) over `over` seconds, exponentially, then
+    /// stays; 10 ms attack, then decays with time constant `decay`. Advances `phase` by one sample.
+    private func glide(_ phase: inout Double, from: Double, to: Double, over: Double, t: Double, decay: Double) -> Double {
+        let f = from * pow(to / from, min(1, t / over))
+        phase += f / Self.sampleRate
+        if phase >= 1 { phase -= 1 }
+        return exp(-t / decay) * min(1, t / 0.01) * sin(2 * .pi * phase)
     }
 }

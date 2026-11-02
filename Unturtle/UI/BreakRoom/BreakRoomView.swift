@@ -14,6 +14,9 @@ struct BreakRoomView: View {
                 case .watch, .move:
                     GhostOverlay(model: model, guided: guided)
                     BreakRoomHUD(model: model, guided: guided)
+                case .upNext:
+                    Color.black.opacity(0.35).accessibilityHidden(true)
+                    UpNextCard(model: model, guided: guided)
                 case .keepGoing:
                     Color.black.opacity(0.35).accessibilityHidden(true)
                     KeepGoingCard(model: model, guided: guided)
