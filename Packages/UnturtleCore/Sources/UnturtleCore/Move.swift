@@ -33,6 +33,13 @@ public struct Move: Sendable, Equatable {
         self.kind = kind; self.standing = standing; self.ghost = ghost
     }
 
+    /// The same move with its hold `factor` times as long, in whole seconds (DECISION 80). Reps don't change.
+    public func scaled(_ factor: Double) -> Move {
+        guard factor != 1, case .hold(let s) = kind else { return self }
+        return Move(id: id, name: name, instruction: instruction, steps: steps, kind: .hold(seconds: (s * factor).rounded()),
+                    standing: standing, ghost: ghost)
+    }
+
     public static func library(_ id: MoveID) -> Move {
         let name: String, text: String, kind: Kind
         switch id {

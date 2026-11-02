@@ -174,10 +174,35 @@ final class AppModel {
     var workHours = WorkHours() {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(workHours), forKey: Keys.workHours) }
     }
+    /// Settings → Prompts: How often (Phase 5). Saved in Demo mode too, but Demo mode runs Balanced.
+    var timing = PromptTiming.balanced {
+        didSet {
+            UserDefaults.standard.set(try? JSONEncoder().encode(timing), forKey: Keys.timing)
+            if !demo { perform(.setTiming(timing)) }
+        }
+    }
+    /// "Invite me before my usual slouch" (Endurance invites).
+    var enduranceInvites = true {
+        didSet {
+            UserDefaults.standard.set(enduranceInvites, forKey: Keys.enduranceInvites)
+            if !demo { perform(.setEnduranceInvites(enduranceInvites)) }
+        }
+    }
+    /// Settings → Breaks: length, hold length, seated only, moves turned off. Demo mode uses the defaults.
+    var breakPrefs = BreakPrefs() {
+        didSet {
+            UserDefaults.standard.set(try? JSONEncoder().encode(breakPrefs), forKey: Keys.breakPrefs)
+            if !demo { perform(.setBreakPrefs(breakPrefs)) }
+        }
+    }
 
     // MARK: Derived state
 
     var isLive: Bool { mode == .calibrating || mode == .monitoring || mode == .breaking }
+    /// The invite's title; a long sit asks to stand unless Seated moves only is on.
+    var inviteTitle: String { Copy.inviteTitle(inviteReason, seated: !demo && breakPrefs.seatedOnly) }
+    /// "Later (20 min)", following Settings.
+    var laterLabel: String { Copy.inviteLater(minutes: Int(((demo ? .balanced : timing).later / 60).rounded())) }
 
     /// The status pill.
     var statusText: String {
@@ -317,6 +342,7 @@ final class AppModel {
         static let phase1 = ["baseline", "trigger"]
         static let breakMusic = "breakMusic", sitLimit = "sitLimitMinutes", holdDuringCalls = "holdDuringCalls"
         static let workHours = "workHours", cameraID = "cameraID"
+        static let timing = "promptTiming", enduranceInvites = "enduranceInvites", breakPrefs = "breakPrefs"
     }
 
     init() {
@@ -342,6 +368,13 @@ final class AppModel {
             workHours = w
         }
         selectedCameraID = d.string(forKey: Keys.cameraID)
+        d.register(defaults: [Keys.enduranceInvites: true])
+        let endurance = d.bool(forKey: Keys.enduranceInvites)
+        let savedTiming = d.data(forKey: Keys.timing).flatMap { try? JSONDecoder().decode(PromptTiming.self, from: $0) } ?? .balanced
+        let savedPrefs = d.data(forKey: Keys.breakPrefs).flatMap { try? JSONDecoder().decode(BreakPrefs.self, from: $0) } ?? BreakPrefs()
+        enduranceInvites = endurance
+        timing = savedTiming
+        breakPrefs = savedPrefs
 
         var config = SessionConfig()
         config.speed = speed
@@ -355,6 +388,12 @@ final class AppModel {
         config.breakSpeed = demo && !autopilot ? 1 : speed
         // The stock clip is a fixed camera: no Camera moved checks in Demo mode (ADR 0006).
         config.sceneChecks = !demo
+        // Demo mode keeps Balanced and the default breaks so the Autopilot gate stays reproducible.
+        if !demo {
+            config.timing = savedTiming
+            config.enduranceInvites = endurance
+            config.breakPrefs = savedPrefs
+        }
         if !demo, let data = d.data(forKey: Keys.baseline), let b = try? JSONDecoder().decode(Baseline.self, from: data) {
             config.savedBaseline = b
             config.savedLoosening = (d.stringArray(forKey: Keys.loosening) ?? []).compactMap(Posture.init(rawValue:))
@@ -755,7 +794,7 @@ final class AppModel {
                 inviteReason = reason
                 panels.show(level: 3)
                 panels.relayout()
-                announce("\(Copy.inviteTitle(reason)) \(Copy.inviteSub(reason, fallback: session.policy.posture))", priority: .high)
+                announce("\(inviteTitle) \(Copy.inviteSub(reason, fallback: session.policy.posture))", priority: .high)
             case .breakEvent(let e):
                 onBreakEvent?(e)
                 if let (text, priority) = breakAnnouncement(e) {

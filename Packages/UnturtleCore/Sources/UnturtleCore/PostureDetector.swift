@@ -3,15 +3,14 @@ import Foundation
 // DECISIONS 17, 18, 29, 30: sliding windows over counted (not Frozen) time.
 // A Posture triggers once it has been past its Line for 14 of the last 20 counted seconds,
 // or twice past it for 3.5 of the last 5. Drifting clears once every Posture has sat under
-// half its Line for 80% of the last 3 seconds.
+// half its Line for 80% of the last 3 seconds. Phase 5 (DECISION 67): the two Trigger windows
+// follow the Nudge delay in Settings (`PromptTiming.nudgeAfter`, `farAfter`).
 
 public enum DetectorState: String, Sendable, Equatable, Codable {
     case ok, drift, unsure, away, someoneElse
 }
 
 public struct PostureDetector: Sendable {
-    public static let window = 20.0
-    public static let farWindow = 5.0
     public static let clearWindow = 3.0
     public static let fill = 0.7
     public static let clearFill = 0.8
@@ -19,6 +18,10 @@ public struct PostureDetector: Sendable {
     /// Each "Not slouching" adds a quarter of the calibrated Line, up to double.
     public static let loosenStep = 0.25
     public static let maxLoosenSteps = 4
+
+    /// The Trigger window, and the short one for twice past a Line (Balanced: 20 s and 5 s).
+    public var window = PromptTiming.balanced.nudgeAfter
+    public var farWindow = PromptTiming.balanced.farAfter
 
     public private(set) var base: Baseline
     /// Postures loosened by "Not slouching", oldest first. A Posture may appear more than once.
@@ -86,15 +89,15 @@ public struct PostureDetector: Sendable {
         samples.append(Sample(dt: dtSim, scores: scores, geometry: g))
         var kept = 0.0
         var i = samples.count
-        while i > 0 && kept < Self.window { i -= 1; kept += samples[i].dt }
+        while i > 0 && kept < max(window, Self.clearWindow) { i -= 1; kept += samples[i].dt }
         samples.removeFirst(i)
 
         triggered = Posture.allCases
             .filter { p in
-                time(over: Self.window) { ($0[p] ?? 0) >= 1 } >= Self.fill * Self.window
-                    || time(over: Self.farWindow) { ($0[p] ?? 0) >= 2 } >= Self.fill * Self.farWindow
+                time(over: window) { ($0[p] ?? 0) >= 1 } >= Self.fill * window
+                    || time(over: farWindow) { ($0[p] ?? 0) >= 2 } >= Self.fill * farWindow
             }
-            .sorted { mean($0, over: Self.farWindow) > mean($1, over: Self.farWindow) }
+            .sorted { mean($0, over: farWindow) > mean($1, over: farWindow) }
         if !drifting, let p = triggered.first {
             drifting = true
             lead = p

@@ -344,3 +344,31 @@ Tue 3 Nov 2026. The user reported that slouching often raised the camera prompt 
   - `unturtle-replay --clip`: pass.
   - Debug app build: no warnings. Not launched.
 - **Not verified, needs a person:** the real webcam: a long slouch, a real lid tilt, and a dim room.
+
+# Phase 5: timing controls and smart routines
+
+Tue 3 Nov 2026. Grilled as multiple-choice questions (DECISIONS 66–80), then built test-first.
+
+- **Timing (`PromptTiming`):**
+  - Gentle, Balanced and Persistent presets plus eight Customize values. Balanced is the earlier timing.
+  - `InterventionPolicy` reads every Ladder time from it. The invite is timed from the Nudge, and the Chime and the invite may be Never.
+  - `PostureDetector.window` and `farWindow` are now per-instance; the Session sets them from the Nudge delay.
+  - The Endurance invite can be switched off.
+- **Routine planner (`RoutinePlanner`, `RoutineContext`, `BreakPrefs`, `MoveGroup`):**
+  - Replaces the fixed table in `Routines.make`, which now plans with nothing else known and so gives the Phase 3 routines. The one change: a long-sit invite gets a sixth move.
+  - The Session feeds it today's drift per Posture, the moves reached in today's breaks, the current sit, the sit limit and whether you were off the seat in the last 10 minutes. Its reasons go to the Policy log.
+- **Today's record:** gains optional `driftToday` and `breakMoves`, so older files still load.
+- **App:**
+  - Settings → Prompts gains How often, Customize (pop-up menus) and the Endurance toggle.
+  - A new Breaks tab has the sit limit (moved from General), break length, hold length, Seated moves only and one toggle per stretch.
+  - The Later button and the long-sit invite title follow Settings.
+  - Demo mode keeps Balanced and the default breaks.
+- **Deviates from the grill summary:** the variety penalties are −1 and −0.5, not −2 and −1. At −2, a second head-drop break dropped every neck move (DECISIONS, Scores row).
+- **Gates:**
+  - `swift test`: 295 passed, including the new `PromptTimingTests`, `RoutinePlannerTests` and `SessionPhase5Tests`.
+  - `unturtle-replay --clip`: pass (the same numbers as before; Balanced keeps the 20 s and 5 s windows).
+  - Debug app build: no Swift warnings.
+  - Autopilot `-demo 1 -speed 30 -calSpeed 4 -autopilot 1` (Debug): `AUTOPILOT pass`, every MARK in order, end at 46.5 s. The user approved this run.
+- **Not verified, needs a person:**
+  - the new Settings tabs with VoiceOver;
+  - a real day's routines changing as the drift mix and breaks build up.

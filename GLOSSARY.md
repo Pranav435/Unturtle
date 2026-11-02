@@ -208,7 +208,7 @@ _Avoid_: error, correction
 The 2-second card between Moves that names the next one.
 
 **Routine**:
-The 4–5 Moves a Break is made of, chosen by why the invite came. Seated Moves first, the standing Move last, except after a long sit.
+The Moves a Break is made of, chosen by the Routine planner. Seated Moves first, the standing Move last, except after a long sit.
 
 **Keep going**:
 The question after the first Move. Continue runs the rest of the Routine; That's enough goes to the summary.
@@ -234,3 +234,36 @@ Optional days and times; outside them the camera is off.
 **Setup hint**:
 A one-time note after a full Calibration when your comfortable pose looks well down at the camera or very close to it.
 
+
+## Phase 5: timing and smart routines
+
+**How often**:
+The Settings choice of when prompts come: Gentle, Balanced (the standard timing), Persistent, or Custom once any single timing is changed under Customize.
+_Avoid_: frequency, sensitivity (that is Loosening)
+
+**Nudge delay**:
+How long a Posture must be past its Line before the Nudge: the Trigger window (Balanced 20 s; a quarter of it, at least 3 s, when twice past the Line).
+_Avoid_: grace period
+
+**Never**:
+A Customize choice for the Chime and the slouch Break invite: the Ladder stops at the rung before. The Sitting clock still invites.
+
+**Routine planner**:
+The rules that pick a Break's Moves: each stretch scores from why the invite came, the Slouch mix and whether today's last breaks had it, then the best fill the Break length. The same day, sit and settings always give the same Routine; the Policy log says why.
+_Avoid_: AI, recommender, model
+
+**Slouch mix**:
+How long each Posture drifted today. Counts once there's a minute of it.
+
+**Break length**:
+Quick, Standard or Long (3, 5 or 7 Moves). The planner adds one after the sit limit, two at 1.5× it, and drops one after being up recently.
+
+**Hold length**:
+Shorter, Standard or Longer holds (×0.7, ×1, ×1.5), for every Move but the first.
+
+**Recently up**:
+Off the seat for 2 minutes in a row within the last 10 minutes. The next Break is one Move shorter and all seated.
+
+**Stretch**:
+A Move, or a left and right pair, as Settings and the planner see it (`MoveGroup`). At least three stay on.
+_Avoid_: exercise

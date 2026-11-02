@@ -10,7 +10,8 @@ import Testing
         #expect(ids(.posture(.sink)) == [.reachOverhead, .shoulderShrugs, .sideBendLeft, .sideBendRight, .standUp])
         #expect(ids(.posture(.sideLean)) == [.sideBendLeft, .sideBendRight, .neckTiltLeft, .neckTiltRight, .standAndReach])
         let general: [MoveID] = [.standUp, .reachOverhead, .sideBendLeft, .sideBendRight, .shoulderRolls]
-        #expect(ids(.longSit(minutes: 52)) == general)
+        // Phase 5: a long sit is past the sit limit, so it gets one more move.
+        #expect(ids(.longSit(minutes: 52)) == general + [.shoulderShrugs])
         #expect(ids(.endurance) == general)
         #expect(ids(.manual) == general)
     }
@@ -19,7 +20,7 @@ import Testing
         let reasons: [InviteReason] = Posture.allCases.map { .posture($0) } + [.endurance, .longSit(minutes: 60), .manual]
         for reason in reasons {
             let moves = Routines.make(for: reason).moves
-            #expect((4...5).contains(moves.count), "\(reason)")
+            #expect((4...6).contains(moves.count), "\(reason)")
             let standing = moves.indices.filter { moves[$0].standing }
             #expect(standing.count == 1, "\(reason)")
             switch reason {

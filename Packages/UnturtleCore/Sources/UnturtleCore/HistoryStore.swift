@@ -10,11 +10,16 @@ public struct DayRecord: Codable, Sendable, Equatable {
     /// Seconds seen in the seat today.
     public var sittingToday: Double
     public var longestSit: Double
+    /// Seconds each Posture drifted today (Phase 5, the Routine planner). Optional so older JSON decodes.
+    public var driftToday: [Posture: Double]?
+    /// The moves reached in each of today's breaks, oldest first.
+    public var breakMoves: [[MoveID]]?
 
     public init(day: String, events: [EventSummary] = [], segments: [DaySegment] = [], stats: TodayStats = TodayStats(),
-                sittingToday: Double = 0, longestSit: Double = 0) {
+                sittingToday: Double = 0, longestSit: Double = 0, driftToday: [Posture: Double]? = nil, breakMoves: [[MoveID]]? = nil) {
         self.day = day; self.events = events; self.segments = segments; self.stats = stats
         self.sittingToday = sittingToday; self.longestSit = longestSit
+        self.driftToday = driftToday; self.breakMoves = breakMoves
     }
 }
 

@@ -117,6 +117,7 @@ import UnturtleReplay
         r.calibrate()
         r.run(30, me.with { $0.headDrop = 0.18 })
         _ = r.perform(.takeBreakNow)
-        #expect(r.s.guided?.routine == Routines.make(for: .posture(.headDrop)))
+        #expect(r.s.guided?.routine.moves.map(\.id) == [.neckTiltLeft, .neckTiltRight, .headTurnLeft, .headTurnRight, .standAndReach])
+        #expect(texts(r.s.policy).last!.hasPrefix("Routine for your head drop, standard length: neck tilt, left;"))
     }
 }

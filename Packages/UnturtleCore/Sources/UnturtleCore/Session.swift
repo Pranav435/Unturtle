@@ -31,6 +31,12 @@ public struct SessionConfig: Sendable {
     public var sitLimit = 50
     /// Today's record from `HistoryStore`. Restored only if its `day` is today's `dayKey`.
     public var today: DayRecord?
+    /// Settings → Prompts: how often (Phase 5). Demo mode keeps Balanced.
+    public var timing = PromptTiming.balanced
+    /// "Invite me before my usual slouch".
+    public var enduranceInvites = true
+    /// Settings → Breaks: length, hold length, seated only, moves turned off.
+    public var breakPrefs = BreakPrefs()
 
     public init() {}
 }
@@ -102,6 +108,11 @@ public enum SessionAction: Sendable, Equatable {
     case undoLoosening
     case resetLoosening
     case setHoldWhenSomeoneNear(Bool)
+    /// Settings → Prompts: How often, or one Customize menu.
+    case setTiming(PromptTiming)
+    case setEnduranceInvites(Bool)
+    /// Settings → Breaks.
+    case setBreakPrefs(BreakPrefs)
 }
 
 /// What the App must do. Emitted in order.
@@ -171,6 +182,11 @@ public struct Session: Sendable {
     public private(set) var geometry: Geometry?
     public private(set) var someoneNear = false
     public private(set) var someoneElse = false
+    public private(set) var breakPrefs: BreakPrefs
+    /// Sim seconds each Posture drifted today (the Routine planner's slouch mix).
+    public private(set) var driftToday: [Posture: Double] = [:]
+    /// The moves reached in each of today's breaks, oldest first (the planner's variety).
+    public private(set) var breakMoves: [[MoveID]] = []
 
     private var reader: GeometryReader
     private var smoother = PoseSmoother()
@@ -186,11 +202,15 @@ public struct Session: Sendable {
     /// Today's events, kept for `.persistDay` (in memory whatever the history setting).
     private var dayEvents: [EventSummary] = []
     private var sinceDaySave = 0.0
+    /// The last sim time the user had been off the seat for 2 minutes in a row.
+    private var upAt: Double?
 
     public init(config: SessionConfig) {
         self.config = config
         self.holdWhenSomeoneNear = config.holdWhenSomeoneNear
-        self.policy = InterventionPolicy(sound: config.sound, clock: config.clock)
+        self.policy = InterventionPolicy(sound: config.sound, clock: config.clock, timing: config.timing)
+        self.policy.enduranceInvites = config.enduranceInvites
+        self.breakPrefs = config.breakPrefs
         self.endurance = Endurance(holds: config.savedHolds)
         self.reader = GeometryReader(gates: config.gates)
         let limit = Double(min(90, max(20, config.sitLimit))) * 60
@@ -199,6 +219,8 @@ public struct Session: Sendable {
             day = DayLog(segments: t.segments)
             stats = t.stats
             dayEvents = t.events
+            driftToday = t.driftToday ?? [:]
+            breakMoves = t.breakMoves ?? []
         } else {
             sitting = SittingClock(limit: limit)
             day = DayLog()
@@ -217,7 +239,7 @@ public struct Session: Sendable {
     /// Today's record, as `.persistDay` carries it.
     public func dayRecord() -> DayRecord {
         DayRecord(day: config.clock.dayKey(sim), events: dayEvents, segments: day.segments, stats: stats,
-                  sittingToday: sitting.today, longestSit: sitting.longest)
+                  sittingToday: sitting.today, longestSit: sitting.longest, driftToday: driftToday, breakMoves: breakMoves)
     }
 
     /// One 30 Hz tick with the frames analysed since the last one. `dtReal` is capped at 0.1 s.
@@ -238,6 +260,10 @@ public struct Session: Sendable {
         case .monitoring:
             guard detector != nil else { return fx }
             detector!.update(g, someoneElse: someoneElse, dtSim: dtSim)
+            if detector!.drifting {
+                let drifted = detector!.triggered.isEmpty ? (detector!.lead.map { [$0] } ?? []) : detector!.triggered
+                for p in drifted { driftToday[p, default: 0] += dtSim }
+            }
             fx += trackDay(g, dtSim)
             fx += checkScene(g, background, dtSim)
             let seen = detector!.state == .ok || detector!.state == .drift
@@ -291,6 +317,7 @@ public struct Session: Sendable {
         }
         // A Break in progress isn't sitting; the Day log shows it as break time.
         sitting.advance(dtSim: dtSim, presence: mode == .breaking ? .unknown : presence)
+        if sitting.offSeatFor >= SittingClock.resetAfter { upAt = sim }
         let kind: DaySegment.Kind?
         if mode == .breaking {
             kind = .breakTime
@@ -450,7 +477,7 @@ public struct Session: Sendable {
         }
         var fx: [SessionEffect] = [.calibrationStep(.done)]
         let loosening = kind == .rebaseline ? detector?.loosening ?? [] : []
-        detector = PostureDetector(baseline: b, loosening: loosening)
+        detector = makeDetector(b, loosening)
         tracker.seat = SubjectTracker.Seat(b)
         tracker.restart()
         scene = SceneCheck()
@@ -500,6 +527,14 @@ public struct Session: Sendable {
         }
     }
 
+    /// A detector whose Trigger windows follow the Nudge delay.
+    private func makeDetector(_ b: Baseline, _ loosening: [Posture]) -> PostureDetector {
+        var d = PostureDetector(baseline: b, loosening: loosening)
+        d.window = policy.timing.nudgeAfter
+        d.farWindow = policy.timing.farAfter
+        return d
+    }
+
     private func persistEffect() -> [SessionEffect] {
         guard let d = detector else { return [] }
         return [.persist(baseline: d.base, loosening: d.loosening)]
@@ -511,7 +546,7 @@ public struct Session: Sendable {
         case .consent:
             guard mode == .consent || mode == .off else { return [] }
             if let b = config.savedBaseline {
-                detector = PostureDetector(baseline: b, loosening: config.savedLoosening)
+                detector = makeDetector(b, config.savedLoosening)
                 tracker.seat = SubjectTracker.Seat(b)
                 scene = SceneCheck(launchCheck: config.sceneChecks)
                 mode = .monitoring
@@ -531,7 +566,7 @@ public struct Session: Sendable {
             fx += beginCalibration(calibrator.kind)
         case .cancelCalibration:
             guard mode == .calibrating, let d = detector else { return [] }
-            detector = PostureDetector(baseline: d.base, loosening: d.loosening)
+            detector = makeDetector(d.base, d.loosening)
             tracker = SubjectTracker(seat: SubjectTracker.Seat(d.base))
             mode = .monitoring
             policy.freshStart()
@@ -618,6 +653,10 @@ public struct Session: Sendable {
             fx.append(.hidePrompts)
             policy.respond(took ? .breakDone : .breakSkipped, now: sim)
             let matched = guided?.matchedCount, total = guided?.routine.moves.count
+            if let g = guided {
+                let reached = zip(g.routine.moves, g.outcomes).filter { $0.1 != .notReached }.map(\.0.id)
+                if !reached.isEmpty { breakMoves.append(reached) }
+            }
             if took {
                 stats.breaks += 1
                 fx.append(event(4, .confirmedByYou, matched: matched, total: total))
@@ -629,7 +668,7 @@ public struct Session: Sendable {
             } else {
                 fx.append(event(4, .skipped, matched: matched, total: total))
             }
-            detector = PostureDetector(baseline: d.base, loosening: d.loosening)
+            detector = makeDetector(d.base, d.loosening)
             standing = false
             mode = .monitoring
             guided = nil
@@ -652,6 +691,8 @@ public struct Session: Sendable {
             day = DayLog()
             stats = TodayStats()
             dayEvents = []
+            driftToday = [:]
+            breakMoves = []
             sinceDaySave = 0
             policy.note(sim, "New day \u{2192} sitting, the day strip and counts start over.")
             fx.append(.persistDay(dayRecord()))
@@ -660,6 +701,8 @@ public struct Session: Sendable {
             day = DayLog()
             stats = TodayStats()
             dayEvents = []
+            driftToday = [:]
+            breakMoves = []
             sinceDaySave = 0
             policy.note(sim, "History deleted \u{2192} today's counts and day strip start over.")
         case .toggleMeeting:
@@ -686,7 +729,7 @@ public struct Session: Sendable {
             }
         case .resetDetector:
             if let d = detector {
-                detector = PostureDetector(baseline: d.base, loosening: d.loosening)
+                detector = makeDetector(d.base, d.loosening)
                 // A fresh detector isn't drifting; a Nudge left up would "clear" as if the user sat up.
                 fx += clearPrompts()
                 rearmScene()
@@ -702,9 +745,22 @@ public struct Session: Sendable {
             fx += persistEffect()
         case .setHoldWhenSomeoneNear(let on):
             holdWhenSomeoneNear = on
+        case .setTiming(let t):
+            guard t != policy.timing else { return [] }
+            policy.timing = t
+            detector?.window = t.nudgeAfter
+            detector?.farWindow = t.farAfter
+            policy.note(sim, "How often \u{2192} \(t.preset?.rawValue ?? "custom"): nudge after \(PromptTiming.span(t.nudgeAfter)), break invites at most every \(PromptTiming.span(t.inviteGap)).")
+        case .setEnduranceInvites(let on):
+            policy.enduranceInvites = on
+        case .setBreakPrefs(let p):
+            breakPrefs = p
         }
         return fx
     }
+
+    /// Up within this long before a Break: one move fewer, all seated (DECISION 77).
+    public static let recentlyUpFor = 10 * 60.0
 
     /// Opens a guided Break for `reason`.
     private mutating func beginBreak(_ reason: InviteReason) -> [SessionEffect] {
@@ -713,7 +769,11 @@ public struct Session: Sendable {
         mode = .breaking
         detector!.stood = false
         standing = false
-        guided = GuidedBreak(routine: Routines.make(for: reason))
+        let plan = RoutinePlanner.plan(RoutineContext(
+            reason: reason, prefs: breakPrefs, driftToday: driftToday, sit: sitting.current, sitLimit: sitting.limit,
+            recentlyUp: upAt.map { sim - $0 <= Self.recentlyUpFor } ?? false, earlier: breakMoves))
+        policy.note(sim, plan.why)
+        guided = GuidedBreak(routine: plan.routine)
         // The first tick emits `.watch(0)`, once the Break room is on screen.
         return []
     }
@@ -732,6 +792,7 @@ public struct Session: Sendable {
         }
         if away { sitting.advance(dtSim: seconds, presence: .offSeat) }
         sim += seconds
+        if away, sitting.offSeatFor >= SittingClock.resetAfter { upAt = sim }
         policy.hold(seconds)
     }
 

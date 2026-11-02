@@ -1,7 +1,7 @@
 import SwiftUI
 import UnturtleCore
 
-/// The native Settings scene (⌘,): five tabs.
+/// The native Settings scene (⌘,): six tabs.
 struct SettingsView: View {
     let model: AppModel
 
@@ -13,12 +13,14 @@ struct SettingsView: View {
                 .tabItem { Label(Copy.tabCamera, systemImage: "camera") }
             PromptsTab(model: model)
                 .tabItem { Label(Copy.tabPrompts, systemImage: "bell") }
+            BreaksTab(model: model)
+                .tabItem { Label(Copy.tabBreaks, systemImage: "figure.cooldown") }
             PrivacyTab(model: model)
                 .tabItem { Label(Copy.tabPrivacy, systemImage: "hand.raised") }
             AboutTab()
                 .tabItem { Label(Copy.tabAbout, systemImage: "info.circle") }
         }
-        .frame(width: 520, height: 420)
+        .frame(width: 540, height: 520)
     }
 }
 
@@ -35,16 +37,6 @@ private struct GeneralTab: View {
                     Text(Copy.chimeNote)
                 }
                 Toggle(Copy.breakMusic, isOn: $m.breakMusic)
-            }
-            Section {
-                LabeledContent(Copy.sitLimit) {
-                    HStack {
-                        Slider(value: Binding(get: { Double(m.sitLimitMinutes) }, set: { m.sitLimitMinutes = Int($0.rounded()) }),
-                               in: 20...90, step: 5) { Text(Copy.sitLimit) }
-                            .frame(width: 160)
-                        Text(Copy.minutes(m.sitLimitMinutes)).font(Theme.digits(13)).frame(width: 56, alignment: .trailing)
-                    }
-                }
             }
             Section(Copy.workHours) {
                 Toggle(Copy.workHoursOn, isOn: $m.workHours.enabled)
@@ -124,10 +116,36 @@ private struct CameraTab: View {
 
 private struct PromptsTab: View {
     let model: AppModel
+    @State private var customizing = false
 
     var body: some View {
         @Bindable var m = model
         Form {
+            Section {
+                Picker(Copy.howOften, selection: Binding(
+                    get: { model.timing.preset },
+                    set: { p in if let p { model.timing = .preset(p) } else { customizing = true } })) {
+                    ForEach(PromptTiming.Preset.allCases, id: \.self) { Text(Copy.presetName($0)).tag(PromptTiming.Preset?.some($0)) }
+                    Text(Copy.custom).tag(PromptTiming.Preset?.none)
+                }
+                .pickerStyle(.segmented)
+                Text(Copy.howOftenNote(model.timing.preset)).font(Theme.body(12)).foregroundStyle(Theme.secondaryText)
+                DisclosureGroup(Copy.customize, isExpanded: $customizing) {
+                    menu(Copy.nudgeAfter, \.nudgeAfter, PromptTiming.nudgeChoices)
+                    menu(Copy.chimeAfter, \.chimeAfter, PromptTiming.chimeChoices)
+                    menu(Copy.inviteAfter, \.inviteAfter, PromptTiming.inviteChoices)
+                    menu(Copy.inviteGap, \.inviteGap, PromptTiming.gapChoices)
+                    menu(Copy.quietAfterBreak, \.quietAfterBreak, PromptTiming.quietAfterBreakChoices)
+                    menu(Copy.laterLasts, \.later, PromptTiming.laterChoices)
+                    menu(Copy.nudgeQuiet, \.nudgeQuiet, PromptTiming.nudgeQuietChoices)
+                    menu(Copy.breakQuiet, \.breakQuiet, PromptTiming.breakQuietChoices)
+                    Text(Copy.customizeNote).font(Theme.body(12)).foregroundStyle(Theme.secondaryText)
+                }
+                Toggle(isOn: $m.enduranceInvites) {
+                    Text(Copy.enduranceInvites)
+                    Text(Copy.enduranceInvitesNote)
+                }
+            }
             Section {
                 Toggle(isOn: $m.holdDuringCalls) {
                     Text(Copy.holdDuringCalls)
@@ -154,11 +172,71 @@ private struct PromptsTab: View {
         .formStyle(.grouped)
     }
 
+    /// One Customize menu. VoiceOver reads it as "Nudge after slouching for, 20 seconds".
+    private func menu(_ title: String, _ key: WritableKeyPath<PromptTiming, Double>, _ choices: [Double]) -> some View {
+        Picker(title, selection: Binding(get: { model.timing[keyPath: key] }, set: { model.timing[keyPath: key] = $0 })) {
+            ForEach(choices, id: \.self) { Text(Copy.timeChoice($0)).tag($0) }
+        }
+    }
+
+    private func menu(_ title: String, _ key: WritableKeyPath<PromptTiming, Double?>, _ choices: [Double?]) -> some View {
+        Picker(title, selection: Binding(get: { model.timing[keyPath: key] }, set: { model.timing[keyPath: key] = $0 })) {
+            ForEach(choices, id: \.self) { Text(Copy.timeChoice($0)).tag($0) }
+        }
+    }
+
     /// "12%", or "15% · loosened ×1".
     private func lineText(_ p: Posture) -> String {
         let steps = model.loosening.filter { $0 == p }.count
         let line = p.format(model.lines[p] ?? p.defaultLine)
         return steps > 0 ? "\(line) · loosened ×\(steps)" : line
+    }
+}
+
+/// Phase 5: the sit limit, break length, hold length, seated only and the moves the planner may pick.
+private struct BreaksTab: View {
+    let model: AppModel
+
+    var body: some View {
+        @Bindable var m = model
+        Form {
+            Section {
+                LabeledContent(Copy.sitLimit) {
+                    HStack {
+                        Slider(value: Binding(get: { Double(m.sitLimitMinutes) }, set: { m.sitLimitMinutes = Int($0.rounded()) }),
+                               in: 20...90, step: 5) { Text(Copy.sitLimit) }
+                            .frame(width: 160)
+                        Text(Copy.minutes(m.sitLimitMinutes)).font(Theme.digits(13)).frame(width: 56, alignment: .trailing)
+                    }
+                }
+            }
+            Section {
+                Picker(Copy.breakLength, selection: $m.breakPrefs.length) {
+                    ForEach(BreakPrefs.Length.allCases, id: \.self) { Text(Copy.lengthName($0)).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Text(Copy.breakLengthNote).font(Theme.body(12)).foregroundStyle(Theme.secondaryText)
+                Picker(Copy.holdLength, selection: $m.breakPrefs.hold) {
+                    ForEach(BreakPrefs.HoldLength.allCases, id: \.self) { Text(Copy.holdName($0)).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Toggle(isOn: $m.breakPrefs.seatedOnly) {
+                    Text(Copy.seatedOnly)
+                    Text(Copy.seatedOnlyNote)
+                }
+                .disabled(!model.breakPrefs.seatedOnly && !model.breakPrefs.canGoSeatedOnly)
+            }
+            Section(Copy.movesHeading) {
+                ForEach(MoveGroup.allCases, id: \.self) { g in
+                    Toggle(Copy.groupName(g), isOn: Binding(
+                        get: { !model.breakPrefs.off.contains(g) },
+                        set: { on in if on { model.breakPrefs.off.remove(g) } else { model.breakPrefs.off.insert(g) } }))
+                        .disabled(model.breakPrefs.isLocked(g) || (g.standing && model.breakPrefs.seatedOnly))
+                }
+                Text(Copy.movesNote).font(Theme.body(12)).foregroundStyle(Theme.secondaryText)
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 

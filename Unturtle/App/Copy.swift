@@ -282,6 +282,7 @@ enum Copy {
     static let tabGeneral = "General"
     static let tabCamera = "Camera"
     static let tabPrompts = "Prompts"
+    static let tabBreaks = "Breaks"
     static let tabPrivacy = "Privacy"
     static let tabAbout = "About"
     static let launchAtLogin = "Launch at login"
@@ -307,10 +308,85 @@ enum Copy {
     static let hotkeyNote = "⌃⇧U acts on the current prompt from any app."
     static let storedItems = [
         "Counts of prompts, breaks and sat-back-ups, by day.",
+        "Today's minutes of each kind of slouch and the moves in today's breaks, to pick the next break.",
         "Your baseline and lines, as numbers.",
         "Your settings.",
     ]
     static let notStored = "Never stored: video, photos, faces or audio."
+
+    // Settings → Prompts: How often (Phase 5)
+    static let howOften = "How often"
+    static func presetName(_ p: PromptTiming.Preset) -> String {
+        switch p {
+        case .gentle: "Gentle"
+        case .balanced: "Balanced"
+        case .persistent: "Persistent"
+        }
+    }
+    static let custom = "Custom"
+    static func howOftenNote(_ p: PromptTiming.Preset?) -> String {
+        switch p {
+        case .gentle: "Waits longer before each prompt and leaves more time between them."
+        case .balanced: "Unturtle's standard timing."
+        case .persistent: "Prompts sooner and checks in more often."
+        case nil: "Your own timings, set below."
+        }
+    }
+    static let customize = "Customize"
+    static let nudgeAfter = "Nudge after slouching for"
+    static let chimeAfter = "Chime after the nudge"
+    static let inviteAfter = "Suggest a break after the nudge"
+    static let inviteGap = "At most one break invite every"
+    static let quietAfterBreak = "Quiet after a break"
+    static let laterLasts = "Later lasts"
+    static let nudgeQuiet = "Quiet after dismissing a nudge"
+    static let breakQuiet = "Quiet after dismissing a break"
+    static let customizeNote = "A second dismissed break triples its quiet time. Your sit limit still suggests breaks when slouch breaks are set to Never."
+    /// A Customize menu item: "20 seconds", "3 minutes", "Never".
+    static func timeChoice(_ seconds: Double?) -> String {
+        guard let seconds else { return "Never" }
+        let s = Int(seconds.rounded())
+        return s < 120 ? "\(s) seconds" : "\(s / 60) minutes"
+    }
+    static let enduranceInvites = "Invite me before my usual slouch"
+    static let enduranceInvitesNote = "Once Unturtle knows how long your posture usually holds, it suggests a break a few minutes before."
+
+    // Settings → Breaks (Phase 5)
+    static let breakLength = "Break length"
+    static func lengthName(_ l: BreakPrefs.Length) -> String {
+        switch l {
+        case .quick: "Quick"
+        case .standard: "Standard"
+        case .long: "Long"
+        }
+    }
+    static let breakLengthNote = "About 1, 2 or 3 to 4 minutes. After a long sit Unturtle adds a move or two; if you were just up and about, it drops one."
+    static let holdLength = "Hold each stretch"
+    static func holdName(_ h: BreakPrefs.HoldLength) -> String {
+        switch h {
+        case .shorter: "Shorter"
+        case .standard: "Standard"
+        case .longer: "Longer"
+        }
+    }
+    static let seatedOnly = "Seated moves only"
+    static let seatedOnlyNote = "Breaks never ask you to stand."
+    static let movesHeading = "Moves"
+    static let movesNote = "Each break picks from these: what prompted it, today's slouches, how long you've sat and what your last break had. At least three stay on."
+    static func groupName(_ g: MoveGroup) -> String {
+        switch g {
+        case .neckTilts: "Neck tilts"
+        case .headTurns: "Head turns"
+        case .shoulderShrugs: "Shoulder shrugs"
+        case .shoulderRolls: "Shoulder rolls"
+        case .handsBehindHead: "Hands behind head"
+        case .crossBodyReach: "Cross-body reach"
+        case .reachOverhead: "Reach overhead"
+        case .sideBends: "Side bends"
+        case .standUp: "Stand up (standing)"
+        case .standAndReach: "Stand and reach (standing)"
+        }
+    }
 
     // Calibration: Setup hint (DECISION 49)
     static let setupHintHeading = "A setup tip"

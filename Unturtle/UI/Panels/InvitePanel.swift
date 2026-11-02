@@ -5,7 +5,7 @@ import UnturtleCore
 struct InvitePanel: View {
     let model: AppModel
 
-    private var title: String { Copy.inviteTitle(model.inviteReason) }
+    private var title: String { model.inviteTitle }
     private var subtitle: String { Copy.inviteSub(model.inviteReason, fallback: model.promptPosture) }
 
     var body: some View {
@@ -28,7 +28,7 @@ struct InvitePanel: View {
                 HStack(spacing: 0) {
                     Button(Copy.inviteStart) { model.startBreak() }.a11yTitle(Copy.inviteStart)
                         .buttonStyle(PrimaryButtonStyle())
-                    Button(Copy.inviteLater) { model.respond(.later) }.a11yTitle(Copy.inviteLater)
+                    Button(model.laterLabel) { model.respond(.later) }.a11yTitle(model.laterLabel)
                         .buttonStyle(QuietButtonStyle())
                     Button(Copy.inviteDismiss) { model.respond(.dismissBreak) }.a11yTitle(Copy.inviteDismiss)
                         .buttonStyle(QuietButtonStyle())

@@ -223,12 +223,12 @@ struct SharedPromptSection: View {
                         Button(Copy.notSlouching) { model.respond(.notSlouching) }.a11yTitle(Copy.notSlouching).buttonStyle(SharedControlStyle())
                     }
                 case 3:
-                    Text(Copy.inviteTitle(model.inviteReason)).font(Theme.heading(15)).fixedSize(horizontal: false, vertical: true)
+                    Text(model.inviteTitle).font(Theme.heading(15)).fixedSize(horizontal: false, vertical: true)
                     Text(Copy.inviteSub(model.inviteReason, fallback: model.promptPosture)).font(Theme.body(13)).foregroundStyle(Theme.secondaryText)
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: Theme.s) {
                             Button(Copy.inviteStart) { model.startBreak() }.a11yTitle(Copy.inviteStart).buttonStyle(PrimaryButtonStyle())
-                            Button(Copy.inviteLater) { model.respond(.later) }.a11yTitle(Copy.inviteLater).buttonStyle(SharedControlStyle())
+                            Button(model.laterLabel) { model.respond(.later) }.a11yTitle(model.laterLabel).buttonStyle(SharedControlStyle())
                             Button(Copy.dismiss) { model.respond(.dismissBreak) }.a11yTitle(Copy.dismiss).buttonStyle(SharedControlStyle())
                         }
                         VStack(alignment: .leading, spacing: Theme.s) {
@@ -236,7 +236,7 @@ struct SharedPromptSection: View {
                                 Button(Copy.inviteStart) { model.startBreak() }.a11yTitle(Copy.inviteStart).buttonStyle(PrimaryButtonStyle())
                                 Button(Copy.dismiss) { model.respond(.dismissBreak) }.a11yTitle(Copy.dismiss).buttonStyle(SharedControlStyle())
                             }
-                            Button(Copy.inviteLater) { model.respond(.later) }.a11yTitle(Copy.inviteLater).buttonStyle(SharedControlStyle())
+                            Button(model.laterLabel) { model.respond(.later) }.a11yTitle(model.laterLabel).buttonStyle(SharedControlStyle())
                         }
                     }
                     DisclosureGroup(isExpanded: Binding(get: { model.whyExpanded }, set: { model.whyExpanded = $0 })) {

@@ -6,8 +6,9 @@ extension Copy {
     static let inviteTitlePosture = "Try one 20-second stretch?"
     static let inviteTitleEndurance = "A quick stretch before your usual slouch?"
     static let inviteTitleManual = "Ready for a short stretch?"
-    static func inviteTitleLongSit(_ minutes: Int) -> String {
-        "You've been sitting for \(minutes) min. Stand up for 20 seconds?"
+    static func inviteTitleLongSit(_ minutes: Int, seated: Bool = false) -> String {
+        seated ? "You've been sitting for \(minutes) min. Try one 20-second stretch?"
+            : "You've been sitting for \(minutes) min. Stand up for 20 seconds?"
     }
     static func inviteSubPosture(_ p: Posture?) -> String {
         switch p {
@@ -20,9 +21,10 @@ extension Copy {
     }
     static let inviteSubEndurance = "One move, then you choose whether to go on."
     static let inviteSubLongSit = "One move, then you choose whether to go on."
-    static func inviteTitle(_ reason: InviteReason?) -> String {
+    /// `seated`: Seated moves only is on, so a long sit doesn't ask you to stand.
+    static func inviteTitle(_ reason: InviteReason?, seated: Bool = false) -> String {
         switch reason {
-        case .longSit(let minutes): inviteTitleLongSit(minutes)
+        case .longSit(let minutes): inviteTitleLongSit(minutes, seated: seated)
         case .endurance: inviteTitleEndurance
         case .manual: inviteTitleManual
         case .posture, nil: inviteTitlePosture
@@ -37,7 +39,7 @@ extension Copy {
         }
     }
     static let inviteStart = "Start"
-    static let inviteLater = "Later (20 min)"
+    static func inviteLater(minutes: Int) -> String { "Later (\(minutes) min)" }
     static let inviteDismiss = "Dismiss"
     static let inviteWhy = "Why am I seeing this?"
 

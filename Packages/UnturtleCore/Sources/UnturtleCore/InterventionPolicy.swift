@@ -6,6 +6,9 @@ import Foundation
 // next prompt into a Break invite. Endurance and the Sitting clock can offer a Break before any
 // drift. Phase 3: all invites share one budget (no invite within 30 min of the last, except the
 // two-dismissals escalation), and a call that just ended holds every invite for a minute.
+// Phase 5 (DECISIONS 66–72, 78): every one of those times comes from `PromptTiming` (Balanced is the
+// above; the invite is timed from the Nudge, so sound off changes nothing), the Chime and the
+// invite may be Never, and Endurance invites may be off.
 
 public struct LogEntry: Sendable, Equatable {
     public var now: Double
@@ -29,23 +32,22 @@ public enum PolicyResponse: String, Sendable, Equatable, CaseIterable {
 
 public struct InterventionPolicy: Sendable {
     public static let minute: Double = 60
-    public static let chimeAfter = 30.0
-    public static let breakAfterChime = 60.0
-    /// With sound off, nudge → Break suggestion.
-    public static let breakAfterNudgeSilent = 90.0
-    public static let quietFor = 5 * minute
     public static let dismissalMemory = 60 * minute
-    /// One shared budget (DECISION 52): at most one invite per 30 min.
-    public static let inviteBudget = 30 * minute
     /// After a call ends, invites wait this long (DECISION 50).
     public static let afterCall = 60.0
 
     public var sound: Bool
     public let clock: SimClock
+    /// Settings → Prompts; changes apply at the next tick.
+    public var timing: PromptTiming
+    /// "Invite me before my usual slouch".
+    public var enduranceInvites = true
 
     /// 0 Observe, 1 Nudge, 2 Chime, 3 Break suggestion, 4 Break.
     public var level: Int = 0
     public private(set) var shownAt: Double = 0
+    /// When the current Nudge first showed: the Chime and the invite are timed from it.
+    public private(set) var nudgedAt: Double = 0
     public private(set) var cooldownUntil: Double = 0
     public private(set) var snoozeUntil: Double = 0
     /// Quiet postures and when they may prompt again.
@@ -67,9 +69,10 @@ public struct InterventionPolicy: Sendable {
     public private(set) var selfCorrections = 0
     private var enduranceOffered = false
 
-    public init(sound: Bool = true, clock: SimClock = SimClock(demo: true)) {
+    public init(sound: Bool = true, clock: SimClock = SimClock(demo: true), timing: PromptTiming = .balanced) {
         self.sound = sound
         self.clock = clock
+        self.timing = timing
     }
 
     public mutating func note(_ now: Double, _ text: String, hi: Bool = false) {
@@ -89,7 +92,7 @@ public struct InterventionPolicy: Sendable {
     private func inviteAllowed(_ now: Double, escalation: Bool = false) -> Bool {
         guard now >= inviteHeldUntil else { return false }
         if escalation { return true }
-        return lastInviteAt.map { now - $0 >= Self.inviteBudget } ?? true
+        return lastInviteAt.map { now - $0 >= timing.inviteGap } ?? true
     }
 
     /// Called every tick with the detector's view.
@@ -100,6 +103,7 @@ public struct InterventionPolicy: Sendable {
         guard detector.state == .ok || detector.state == .drift else {
             // Unsure, away, Frozen or someone else: the ladder's timers hold.
             shownAt += dtSim
+            nudgedAt += dtSim
             return level
         }
         if !detector.drifting {
@@ -122,9 +126,11 @@ public struct InterventionPolicy: Sendable {
                 return level
             }
             dismissals.removeAll { now - $0 >= Self.dismissalMemory }
-            if dismissals.count >= 2, !inviteAllowed(now, escalation: true) { return 0 }
+            // With slouch invites set to Never, two dismissals bring a plain Nudge.
+            let escalate = dismissals.count >= 2 && timing.inviteAfter != nil
+            if escalate, !inviteAllowed(now, escalation: true) { return 0 }
             posture = p
-            if dismissals.count >= 2 {
+            if escalate {
                 reason = "You've dismissed two nudges since \(clock.label(dismissals[0])). Another reminder won't help, so here's a break instead."
                 note(now, "\(p.name) again after two dismissed nudges \u{2192} offer a break instead.", hi: true)
                 dismissals = []
@@ -132,25 +138,29 @@ public struct InterventionPolicy: Sendable {
             }
             let value = detector.reading?.values[p] ?? 0
             let far = (detector.scores[p] ?? 0) >= 2
-            reason = Self.reason(p, value: value, far: far)
-            note(now, "\(p.name) past your line \(far ? "5 s, well past it" : "20 s") (\(p.format(value))) \u{2192} level 1, corner nudge.", hi: true)
+            reason = Self.reason(p, value: value, far: far, window: timing.nudgeAfter)
+            let span = PromptTiming.span(far ? timing.farAfter : timing.nudgeAfter)
+            note(now, "\(p.name) past your line \(span)\(far ? ", well past it" : "") (\(p.format(value))) \u{2192} level 1, corner nudge.", hi: true)
+            nudgedAt = now
             return show(1, now)
         }
-        if level == 1 {
-            if sound && now - shownAt >= Self.chimeAfter {
-                note(now, "Nudge ignored 30 s \u{2192} level 2, one soft chime.", hi: true)
-                return show(2, now)
-            }
-            if !sound && now - shownAt >= Self.breakAfterNudgeSilent, inviteAllowed(now) {
-                reason = "You've stayed \(Self.phrase(posture)) through a nudge."
-                note(now, "Nudge ignored 90 s, sound is off \u{2192} suggest a break.", hi: true)
+        if level == 1 || level == 2 {
+            let since = now - nudgedAt
+            if let after = timing.inviteAfter, since >= after, inviteAllowed(now) {
+                if level == 2 {
+                    reason = "You've stayed \(Self.phrase(posture)) through a nudge and a chime."
+                    note(now, "Still there \(PromptTiming.span(after)) after the nudge and the chime \u{2192} level 3, suggest a break.", hi: true)
+                } else {
+                    reason = "You've stayed \(Self.phrase(posture)) through a nudge."
+                    note(now, "Nudge ignored \(PromptTiming.span(after))\(sound && timing.chimeAfter != nil ? "" : ", no chime") \u{2192} suggest a break.", hi: true)
+                }
                 return show(3, now, .posture(posture ?? .headDrop))
             }
-        }
-        if level == 2 && now - shownAt >= Self.breakAfterChime && inviteAllowed(now) {
-            reason = "You've stayed \(Self.phrase(posture)) through a nudge and a chime."
-            note(now, "Still there a minute after the chime \u{2192} level 3, suggest a break.", hi: true)
-            return show(3, now, .posture(posture ?? .headDrop))
+            // A Chime due at or after the invite never plays.
+            if level == 1, sound, let chime = timing.chimeAfter, since >= chime, timing.inviteAfter.map({ chime < $0 }) ?? true {
+                note(now, "Nudge ignored \(PromptTiming.span(chime)) \u{2192} level 2, one soft chime.", hi: true)
+                return show(2, now)
+            }
         }
         if level == 3 && now - shownAt >= 6 * Self.minute { level3Timeout(now) }
         return level
@@ -170,7 +180,7 @@ public struct InterventionPolicy: Sendable {
 
     @discardableResult
     private mutating func offerEnduranceBreak(_ now: Double, _ endurance: Endurance?) -> Bool {
-        guard !enduranceOffered, let e = endurance, e.due, let typical = e.typical else { return false }
+        guard enduranceInvites, !enduranceOffered, let e = endurance, e.due, let typical = e.typical else { return false }
         enduranceOffered = true
         posture = nil
         let usual = Int((typical / 60).rounded()), been = Int((e.since / 60).rounded(.down))
@@ -181,9 +191,9 @@ public struct InterventionPolicy: Sendable {
     }
 
     /// The Reason under "Why am I seeing this?" for a Nudge.
-    static func reason(_ p: Posture, value: Double, far: Bool) -> String {
+    static func reason(_ p: Posture, value: Double, far: Bool, window: Double = PromptTiming.balanced.nudgeAfter) -> String {
         let pct = Int((value * 100).rounded())
-        let when = far ? ", well past your line" : " for about 20 seconds"
+        let when = far ? ", well past your line" : " for about \(Int(window.rounded())) seconds"
         switch p {
         case .headDrop: return "Your head has been about \(pct)% lower than your own baseline\(when)."
         case .leanIn: return "You've been about \(pct)% closer to the screen than your baseline\(when)."
@@ -222,17 +232,17 @@ public struct InterventionPolicy: Sendable {
     /// Holds the ladder's timers for `seconds` of real time that passed without a tick.
     public mutating func hold(_ seconds: Double) {
         shownAt += seconds
+        nudgedAt += seconds
     }
 
     public mutating func respond(_ response: PolicyResponse, now: Double) {
-        let min = Self.minute
         let lv = level
         switch response {
         case .dismissNudge:
             dismissals.append(now)
             if let p = posture {
-                quietUntil[p] = now + Self.quietFor
-                note(now, "You dismissed the \(p.name.lowercased()) nudge (level \(lv)). \(p.name) is quiet for 5 min.", hi: true)
+                quietUntil[p] = now + timing.nudgeQuiet
+                note(now, "You dismissed the \(p.name.lowercased()) nudge (level \(lv)). \(p.name) is quiet for \(PromptTiming.span(timing.nudgeQuiet)).", hi: true)
             } else {
                 note(now, "You dismissed level \(lv).", hi: true)
             }
@@ -241,30 +251,31 @@ public struct InterventionPolicy: Sendable {
             note(now, "Break accepted \u{2192} level 4, break in progress.", hi: true)
             level = 4
         case .later:
-            snoozeUntil = now + 20 * min
-            // "Later (20 min)" means 20, so the snooze replaces the 30-minute invite budget.
+            snoozeUntil = now + timing.later
+            // "Later (20 min)" means 20, so the snooze replaces the invite gap.
             lastInviteAt = nil
-            note(now, "Remind me later \u{2192} nothing for 20 min.")
+            note(now, "Remind me later \u{2192} nothing for \(PromptTiming.span(timing.later)).")
             level = 0
         case .dismissBreak:
             breakDismissals += 1
-            cooldownUntil = now + (breakDismissals >= 2 ? 45 : 15) * min
+            let quiet = timing.breakQuiet * (breakDismissals >= 2 ? 3 : 1)
+            cooldownUntil = now + quiet
             note(now, breakDismissals >= 2
-                 ? "Break dismissed twice \u{2192} backing off for 45 min. Prompts get rarer, not louder."
-                 : "Break dismissed \u{2192} quiet for 15 min.")
+                 ? "Break dismissed twice \u{2192} backing off for \(PromptTiming.span(quiet)). Prompts get rarer, not louder."
+                 : "Break dismissed \u{2192} quiet for \(PromptTiming.span(quiet)).")
             level = 0
         case .breakDone:
-            cooldownUntil = now + 10 * min
+            cooldownUntil = now + timing.quietAfterBreak
             dismissals = []
-            note(now, "Break confirmed by you. Won't prompt again for 10 min.", hi: true)
+            note(now, "Break confirmed by you. Won't prompt again for \(PromptTiming.span(timing.quietAfterBreak)).", hi: true)
             level = 0
         case .breakSkipped:
-            cooldownUntil = now + 10 * min
-            note(now, "Break skipped. Quiet for 10 min.")
+            cooldownUntil = now + timing.quietAfterBreak
+            note(now, "Break skipped. Quiet for \(PromptTiming.span(timing.quietAfterBreak)).")
             level = 0
         case .falseAlert:
             // The Session loosens the Line and writes the note with the numbers.
-            if let p = posture { quietUntil[p] = now + Self.quietFor }
+            if let p = posture { quietUntil[p] = now + timing.nudgeQuiet }
             level = 0
         }
     }

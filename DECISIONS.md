@@ -178,3 +178,45 @@ Settled in the Phase 4 grill (Mon 2 Nov 2026), asked as multiple-choice question
 | Shrugs and rolls | Measured against where the shoulders rest over the last 3 s, not the calibrated Baseline, so a sunk or leaning user can still shrug. Both the shoulders' lift and the neck shortening must show (on stock footage either alone counted reps while someone sat still). Targets are estimates: no exercise-shrug footage was found. |
 | Fix hints | Shown once the same problem has lasted 1.5 s; cleared on a match. Wrong direction says "other way". |
 | Analysis rate | 20 Hz while the Break room is open, 10 Hz otherwise. |
+
+# Phase 5: timing controls and smart routines
+
+Settled in the Phase 5 grill (Tue 3 Nov 2026), asked as multiple-choice questions. The user asked for control over how often Unturtle prompts, and for breaks whose moves are picked for the moment instead of one fixed routine per reason. This section overrides earlier phases where they disagree.
+
+| # | Topic | Decision | Consequence | How |
+|---|---|---|---|---|
+| 66 | Control style | **Presets plus Customize** | Settings → Prompts has How often: Gentle, Balanced, Persistent, Custom. Customize shows each timing as its own control; changing one makes it Custom. | answered |
+| 67 | Timings | **Nudge delay, escalation pace, invite spacing, snooze and quiet times** | All eight times the Ladder used to hard-code come from `PromptTiming`. The Nudge delay is the Trigger window. | answered |
+| 68 | Routine inputs | **Why the invite came, today's slouch mix, variety, sit length and time on your feet** | Not used: which moves you finish or skip. | answered (move history not chosen) |
+| 69 | Break length | **A setting, and the planner adjusts it** | Quick, Standard or Long (3, 5 or 7 moves). Replaces decision 39's 5-move cap; the most is 9. | answered |
+| 70 | Presets | **Gentle about half as often, Persistent about twice** | Gentle / Balanced / Persistent: nudge after 40 / 20 / 10 s (well past the Line: 10 / 5 / 3 s), chime 60 / 30 / 15 s after the nudge, invite 2 min / 1 min / 30 s after the chime, at most one invite every 45 / 30 / 20 min, quiet after a break 15 / 10 / 5 min, Later 30 / 20 / 10 min, quiet after dismissing a nudge 10 / 5 / 3 min and a break 20 / 15 / 10 min (×3 the second time). Balanced is Phases 2–4. | answered |
+| 71 | Controls | **Pop-up menus** | Each Customize timing is a menu of four values, read by VoiceOver as "Nudge after slouching for, 20 seconds". | answered |
+| 72 | Never | **The Chime and the slouch invite may each be Never** | With Never the Ladder stops at that rung. The sit limit (and Endurance) still send invites. | answered |
+| 73 | Variety memory | **Today's breaks only** | Fits the today-only history (decision 54). The first break of a day has nothing to avoid. | answered |
+| 74 | Planner | **Transparent scoring** | Each stretch scores from the invite's reason, today's slouch mix and recent use; the best fill the length under the Phase 3 ordering rules. Same context, same Routine (the Autopilot stays reproducible). | answered |
+| 75 | Explaining the picks | **Policy log only** | Nothing new on screen. | answered (not the recommended option) |
+| 76 | Move preferences | **Seated only, and moves you can turn off** | A new Breaks tab: Seated moves only, and one toggle per stretch (a left/right pair is one). The planner never picks a move that's off. | answered |
+| 77 | Smart length | **Longer after a long sit, shorter after being up** | +1 move once the current sit passes the sit limit, +2 at 1.5×; −1 (and no standing move) when you were off your seat for 2 minutes in a row within the last 10. | answered (shortening chosen over the recommended option) |
+| 78 | Endurance | **Can be turned off** | "Invite me before my usual slouch", on by default. Endurance keeps learning either way. | answered |
+| 79 | Settings layout | **Prompts, plus a new Breaks tab** | Prompts: How often, Customize, the Endurance toggle, then the existing holds and Lines. Breaks: the sit limit (moved from General), break length, hold length, Seated moves only, the move list. | answered |
+| 80 | Hold length | **Shorter, Standard, Longer** | Holds ×0.7 / ×1 / ×1.5, in whole seconds. Reps stay at 5. | answered |
+
+## Phase 5 sub-decisions (defaulted)
+
+| Topic | Decision |
+|---|---|
+| Invite timing | The invite is timed from the Nudge, not the Chime (Balanced: 30 + 60 = 90 s, which was also the sound-off timing). So a Chime set to Never, or sound off, doesn't change when the invite comes. A Chime due at or after the invite never plays. |
+| Two dismissals | With slouch invites set to Never, two dismissed nudges bring another nudge, not an invite. |
+| Fixed times | The 6-minute timeout of an ignored invite and the 10 quiet minutes after it, the 1-minute hold after a call and the hour two dismissals are remembered stay fixed. |
+| Live changes | A timing change applies at the next tick, mid-Ladder too, and reaches the detector's Trigger windows. Each change is noted in the Policy log. |
+| Demo mode | Always Balanced, Endurance on and default breaks, whatever Settings say, so the Autopilot gate is reproducible. Settings changed during a demo are saved for real use. |
+| Scores | Seated stretch score = 3 × how well it answers the invite's Posture (or a general list for a long sit, Endurance or a manual break) + 2 × today's mix (each Posture's share of today's drift times how well it answers it; counted once there's a minute of drift) − 1 if it was in the last break, − 0.5 if in the one before. Ties go to the general list's order. The grill summary said −2 and −1; at those values a second head-drop break lost every neck move, so they were halved. |
+| Affinities | Each Posture's list starts with its Phase 3 routine, so with nothing else known the planner gives Phase 3's routines (a long sit now gets one more move, decision 77). Head drop also: hands behind head, shoulder rolls, shrugs, reach overhead. Leaning in: reach overhead, shrugs, neck tilts. Sinking: hands behind head, shoulder rolls. Side lean: cross-body reach, reach overhead, head turns. |
+| Standing | One standing move: stand and reach, or stand up for sinking, a long sit, Endurance and manual breaks; the other one if the preferred was in the last break. Two after a sit of 1.5× the limit (first and last). None after being up recently, or with Seated moves only. Standing comes first after a long sit, Endurance or a manual break, and whenever the current sit is past the limit. |
+| First move | Hold length doesn't scale the first move, so "one 20-second stretch" stays true. |
+| Floors | Never fewer than 2 moves. At least 3 stretches stay on (counting what Seated moves only leaves); the last ones can't be turned off. |
+| Long-sit invite | With Seated moves only it reads "You've been sitting for 52 min. Try one 20-second stretch?". |
+| Later button | Reads the setting: "Later (30 min)". |
+| Today's record | Adds each Posture's drift seconds and the moves reached in each of today's breaks (optional fields, so older files load). Kept only with Keep history on, cleared with Delete my history and at a new day. Privacy → What's stored lists it. |
+| Recently up | Off the seat (away or standing) for 2 minutes in a row, or a lock or sleep of 2 minutes, within the last 10 minutes. |
+| Settings size | 540 × 520, six tabs. |
