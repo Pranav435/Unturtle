@@ -42,7 +42,7 @@ public struct DemoDirector: Sendable {
                                 detectorState: DetectorState?, clipTime: Double, dtReal: Double) -> DemoCue? {
         let now: Phase
         switch mode {
-        case .calibrating: now = calibrationStep == .getReady || calibrationStep == .slouch ? .slouchStep : .calibrating
+        case .calibrating: now = [.getReady, .slouch, .slouchUnclear].contains(calibrationStep) ? .slouchStep : .calibrating
         case .monitoring: now = .monitoring
         case .breaking: now = .breaking
         default: return nil

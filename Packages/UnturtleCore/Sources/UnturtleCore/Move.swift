@@ -22,12 +22,14 @@ public struct Move: Sendable, Equatable {
     public let name: String
     /// One line, CCOHS/NHS wording, ending "Gently."
     public let instruction: String
+    /// The same in 2–3 short numbered steps, for the Break room's steps card.
+    public let steps: [String]
     public let kind: Kind
     public let standing: Bool
     public let ghost: GhostClip
 
-    public init(id: MoveID, name: String, instruction: String, kind: Kind, standing: Bool, ghost: GhostClip) {
-        self.id = id; self.name = name; self.instruction = instruction
+    public init(id: MoveID, name: String, instruction: String, steps: [String] = [], kind: Kind, standing: Bool, ghost: GhostClip) {
+        self.id = id; self.name = name; self.instruction = instruction; self.steps = steps
         self.kind = kind; self.standing = standing; self.ghost = ghost
     }
 
@@ -63,7 +65,38 @@ public struct Move: Sendable, Equatable {
         case .standAndReach:
             (name, text, kind) = ("Stand and reach", "Stand up tall and reach both arms up overhead.", .hold(seconds: 10))
         }
-        return Move(id: id, name: name, instruction: text + " Gently.", kind: kind,
+        return Move(id: id, name: name, instruction: text + " Gently.", steps: steps(id), kind: kind,
                     standing: id == .standUp || id == .standAndReach, ghost: GhostLibrary.clip(for: id))
+    }
+
+    /// DECISIONS 59: what to do, one short step at a time. The last step says how it ends.
+    static func steps(_ id: MoveID) -> [String] {
+        func side(_ left: Bool) -> (String, String) { left ? ("left", "right") : ("right", "left") }
+        switch id {
+        case .neckTiltLeft, .neckTiltRight:
+            let (a, _) = side(id == .neckTiltLeft)
+            return ["Sit tall and let your shoulders relax.", "Tilt your \(a) ear toward your \(a) shoulder.", "Keep that shoulder down. Hold, gently."]
+        case .headTurnLeft, .headTurnRight:
+            let (a, _) = side(id == .headTurnLeft)
+            return ["Sit tall with your shoulders level.", "Slowly turn your head to look over your \(a) shoulder.", "Hold, breathing easily."]
+        case .shoulderShrugs:
+            return ["Let your arms hang loose.", "Lift both shoulders up toward your ears.", "Let them drop all the way. Do it 5 times."]
+        case .shoulderRolls:
+            return ["Let your arms hang loose.", "Lift your shoulders, roll them back, then let them drop.", "Do 5 slow circles."]
+        case .handsBehindHead:
+            return ["Lace your fingers behind your head.", "Open your elbows out wide, level with your ears.", "Don't pull on your neck. Hold."]
+        case .crossBodyLeft, .crossBodyRight:
+            let (a, b) = side(id == .crossBodyLeft)
+            return ["Bring your \(a) arm across your chest.", "Hold it just above the elbow with your \(b) hand.", "Draw it gently toward you and hold."]
+        case .reachOverhead:
+            return ["Raise both arms up over your head.", "Reach up tall, elbows as straight as is comfortable.", "Hold, breathing easily."]
+        case .sideBendLeft, .sideBendRight:
+            let (a, _) = side(id == .sideBendLeft)
+            return ["Sit tall and keep your hips still.", "Lean slowly to your \(a) from the waist.", "Hold, gently."]
+        case .standUp:
+            return ["Stand up from your chair.", "Stand tall, or walk a few steps away.", "Stay up until the count ends."]
+        case .standAndReach:
+            return ["Stand up from your chair.", "Reach both arms up over your head.", "Hold, standing tall."]
+        }
     }
 }

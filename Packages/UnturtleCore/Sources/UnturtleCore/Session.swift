@@ -49,6 +49,14 @@ public enum SessionAction: Sendable, Equatable {
     case declineConsent
     /// Both Calibration steps; Lines and Loosening start over.
     case recalibrate
+    /// Calibration "Try again" (after it gave up): the same kind of Calibration from the start.
+    case retryCalibration
+    /// "Keep my old baseline": leave a Calibration that replaces one, back to monitoring with the old.
+    case cancelCalibration
+    /// The slouch moved nothing clearly: "Try again" runs the slouch step once more.
+    case slouchAgain
+    /// The slouch moved nothing clearly: "Use standard lines" finishes with the default Lines.
+    case useStandardLines
     /// Nudge "Dismiss".
     case dismissNudge
     /// Nudge "Not slouching": Loosens the named Posture.
@@ -120,6 +128,10 @@ public enum SessionEffect: Sendable, Equatable {
     case backToBaseline
     /// A Calibration step began; speak its instruction.
     case calibrationStep(BaselineCalibrator.Step)
+    /// What's stopping Calibration's count (repeated while it lasts); nil once it counts again.
+    case calibrationIssue(FramingIssue?)
+    /// Halfway, or 3-2-1, in counted time.
+    case calibrationCue(BaselineCalibrator.Cue)
     /// Take a new background reference now (ADR 0006).
     case backgroundReference
     /// Show (non-nil) or hide (nil) the Camera moved prompt.
@@ -222,9 +234,7 @@ public struct Session: Sendable {
         var fx = people(dtSim)
         switch mode {
         case .calibrating:
-            guard let step = calibrator.add(g, dtSim: dtSim) else { return fx }
-            if step != .done { return fx + [.calibrationStep(step)] }
-            fx += finishCalibration()
+            fx += calibrationEffects(calibrator.add(g, dtSim: dtSim))
         case .monitoring:
             guard detector != nil else { return fx }
             detector!.update(g, someoneElse: someoneElse, dtSim: dtSim)
@@ -399,6 +409,23 @@ public struct Session: Sendable {
         return [.hidePrompts]
     }
 
+    /// Effects for the calibrator's events; Done builds the Baseline.
+    private mutating func calibrationEffects(_ events: [BaselineCalibrator.Event]) -> [SessionEffect] {
+        var fx: [SessionEffect] = []
+        for e in events {
+            switch e {
+            case .step(.done): fx += finishCalibration()
+            case .step(.failed):
+                policy.note(sim, "Couldn't see you clearly for a minute (\(calibrator.failure?.rawValue ?? "not seen")) \u{2192} calibration stopped. Try again when you're ready.", hi: true)
+                fx.append(.calibrationStep(.failed))
+            case .step(let s): fx.append(.calibrationStep(s))
+            case .issue(let i): fx.append(.calibrationIssue(i))
+            case .cue(let c): fx.append(.calibrationCue(c))
+            }
+        }
+        return fx
+    }
+
     private mutating func beginCalibration(_ kind: BaselineCalibrator.Kind) -> [SessionEffect] {
         mode = .calibrating
         calibrator = BaselineCalibrator(kind: kind)
@@ -412,13 +439,14 @@ public struct Session: Sendable {
         guided = nil
         inviteReason = nil
         standing = false
-        return [.hidePrompts, .scenePrompt(nil), .calibrationStep(.comfortable)]
+        return [.hidePrompts, .scenePrompt(nil), .calibrationStep(.framing)]
     }
 
     private mutating func finishCalibration() -> [SessionEffect] {
         let kind = calibrator.kind
         guard let b = calibrator.baseline(previous: detector?.base) else {
-            return [.toast("Couldn't see you clearly. Try more light or move the Mac back.")] + beginCalibration(kind)
+            // Counted time always brings enough samples; this is a guard, not a path.
+            return [.calibrationStep(.failed)]
         }
         var fx: [SessionEffect] = [.calibrationStep(.done)]
         let loosening = kind == .rebaseline ? detector?.loosening ?? [] : []
@@ -498,6 +526,25 @@ public struct Session: Sendable {
         case .recalibrate:
             guard mode == .calibrating || mode == .monitoring || mode == .breaking || mode == .paused else { return [] }
             fx += beginCalibration(.full)
+        case .retryCalibration:
+            guard mode == .calibrating else { return [] }
+            fx += beginCalibration(calibrator.kind)
+        case .cancelCalibration:
+            guard mode == .calibrating, let d = detector else { return [] }
+            detector = PostureDetector(baseline: d.base, loosening: d.loosening)
+            tracker = SubjectTracker(seat: SubjectTracker.Seat(d.base))
+            mode = .monitoring
+            policy.freshStart()
+            policy.note(sim, "Kept your old baseline.")
+            // The view may differ from the Baseline's: the launch check offers a re-baseline if so.
+            scene = SceneCheck()
+            rearmScene()
+        case .slouchAgain:
+            guard mode == .calibrating else { return [] }
+            fx += calibrationEffects(calibrator.slouchAgain())
+        case .useStandardLines:
+            guard mode == .calibrating else { return [] }
+            fx += calibrationEffects(calibrator.useStandardLines())
         case .rebaseline:
             guard mode == .monitoring || (mode == .paused && scene.prompt != nil) else { return [] }
             fx += beginCalibration(detector == nil ? .full : .rebaseline)

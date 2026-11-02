@@ -46,6 +46,8 @@ public struct Geometry: Sendable, Equatable {
     public var armsUp = false
     /// Lowest confidence of the nose and shoulders, for display.
     public var confidence: Double = 0
+    /// Frame width ÷ height; x values run 0…aspect.
+    public var aspect: Double = 4.0 / 3.0
 
     public init() {}
 }
@@ -68,6 +70,7 @@ public struct GeometryReader: Sendable {
     /// `dt` is the real time since the previous frame.
     public mutating func read(_ lm: Landmarks, face: FaceBox?, aspect: Double, dt: Double) -> Geometry {
         var g = Geometry()
+        g.aspect = aspect
         func ok(_ j: Landmarks.Joint) -> Bool { lm[j].confidence >= gates.joint }
         func x(_ j: Landmarks.Joint) -> Double { lm[j].x * aspect }
         let lS = Landmarks.Joint.leftShoulder, rS = Landmarks.Joint.rightShoulder
@@ -98,7 +101,9 @@ public struct GeometryReader: Sendable {
             let head: (Double, Double)? = g.faceX.flatMap { fx in g.faceY.map { (fx, $0) } }
                 ?? (ok(.nose) ? (x(.nose), lm[.nose].y) : nil)
             for w in [Landmarks.Joint.leftWrist, .rightWrist] where ok(w) {
-                if let head, hypot(x(w) - head.0, lm[w].y - head.1) < 1.2 * s { g.wristNearFace = true }
+                // A hand at the face is above the shoulder line; one on the keyboard isn't.
+                let raised = g.shY.map { lm[w].y < $0 } ?? true
+                if let head, raised, hypot(x(w) - head.0, lm[w].y - head.1) < 1.2 * s { g.wristNearFace = true }
                 if let shY = g.shY, lm[w].y < shY - 1.0 * s { g.armsUp = true }
             }
             for e in [Landmarks.Joint.leftElbow, .rightElbow] where ok(e) {

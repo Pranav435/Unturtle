@@ -107,7 +107,9 @@ func runClip(_ url: URL) throws -> Bool {
         return fx
     }
     while s.mode == .calibrating {
-        let slouching = s.calibrator.step != .comfortable
+        if s.calibrator.step == .slouchUnclear { _ = s.perform(.useStandardLines); continue }
+        if s.calibrator.step == .failed { break }
+        let slouching = [.getReady, .slouch].contains(s.calibrator.step)
         if slouching && clip < 11.2 { clip = 11.2 }
         _ = tick(slouching ? 11.2...18.2 : 0.3...9.0, label: "calibrating")
     }

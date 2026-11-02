@@ -126,7 +126,9 @@ public enum Replay {
 
         _ = session.perform(.consent)
         while session.mode == .calibrating {
-            let p = session.calibrator.step == .comfortable || session.calibrator.step == .getReady ? scene.comfortable : scene.calibrationSlouch
+            if session.calibrator.step == .slouchUnclear { _ = session.perform(.useStandardLines); continue }
+            if session.calibrator.step == .failed { break }
+            let p = session.calibrator.step == .slouch ? scene.calibrationSlouch : scene.comfortable
             step([p], shift: 0, label: nil)
             if t > 1200 { break }
         }
