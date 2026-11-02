@@ -151,24 +151,24 @@ struct SharedPromptSection: View {
                     Text(Copy.nudgeTitle).font(Theme.heading(15))
                     Text(level == 1 ? Copy.nudgeSub : Copy.nudgeSubChime).font(Theme.body(13)).foregroundStyle(Theme.muted)
                     HStack(spacing: Theme.s) {
-                        Button(Copy.dismiss) { model.respond(.dismissNudge) }.buttonStyle(SharedControlStyle())
-                        Button(Copy.notSlouching) { model.respond(.notSlouching) }.buttonStyle(SharedControlStyle())
+                        Button(Copy.dismiss) { model.respond(.dismissNudge) }.a11yTitle(Copy.dismiss).buttonStyle(SharedControlStyle())
+                        Button(Copy.notSlouching) { model.respond(.notSlouching) }.a11yTitle(Copy.notSlouching).buttonStyle(SharedControlStyle())
                     }
                 case 3:
                     Text(Copy.breakTitle).font(Theme.heading(15)).fixedSize(horizontal: false, vertical: true)
                     Text(Copy.breakSub).font(Theme.body(13)).foregroundStyle(Theme.muted)
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: Theme.s) {
-                            Button(Copy.startBreak) { model.startBreak() }.buttonStyle(PrimaryButtonStyle())
-                            Button(Copy.later) { model.respond(.later) }.buttonStyle(SharedControlStyle())
-                            Button(Copy.dismiss) { model.respond(.dismissBreak) }.buttonStyle(SharedControlStyle())
+                            Button(Copy.startBreak) { model.startBreak() }.a11yTitle(Copy.startBreak).buttonStyle(PrimaryButtonStyle())
+                            Button(Copy.later) { model.respond(.later) }.a11yTitle(Copy.later).buttonStyle(SharedControlStyle())
+                            Button(Copy.dismiss) { model.respond(.dismissBreak) }.a11yTitle(Copy.dismiss).buttonStyle(SharedControlStyle())
                         }
                         VStack(alignment: .leading, spacing: Theme.s) {
                             HStack(spacing: Theme.s) {
-                                Button(Copy.startBreak) { model.startBreak() }.buttonStyle(PrimaryButtonStyle())
-                                Button(Copy.dismiss) { model.respond(.dismissBreak) }.buttonStyle(SharedControlStyle())
+                                Button(Copy.startBreak) { model.startBreak() }.a11yTitle(Copy.startBreak).buttonStyle(PrimaryButtonStyle())
+                                Button(Copy.dismiss) { model.respond(.dismissBreak) }.a11yTitle(Copy.dismiss).buttonStyle(SharedControlStyle())
                             }
-                            Button(Copy.later) { model.respond(.later) }.buttonStyle(SharedControlStyle())
+                            Button(Copy.later) { model.respond(.later) }.a11yTitle(Copy.later).buttonStyle(SharedControlStyle())
                         }
                     }
                     DisclosureGroup(isExpanded: Binding(get: { model.whyExpanded }, set: { model.whyExpanded = $0 })) {
@@ -186,8 +186,8 @@ struct SharedPromptSection: View {
                         Text(model.breakTracker?.countdown ?? "2:00").font(Theme.mono(15, .bold))
                     }
                     HStack(spacing: Theme.s) {
-                        Button(Copy.tookBreak) { model.endBreak(took: true) }.buttonStyle(PrimaryButtonStyle())
-                        Button(Copy.skip) { model.endBreak(took: false) }.buttonStyle(SharedControlStyle())
+                        Button(Copy.tookBreak) { model.endBreak(took: true) }.a11yTitle(Copy.tookBreak).buttonStyle(PrimaryButtonStyle())
+                        Button(Copy.skip) { model.endBreak(took: false) }.a11yTitle(Copy.skip).buttonStyle(SharedControlStyle())
                     }
                 }
             }
@@ -231,24 +231,24 @@ struct SharedControls: View {
         let paused = model.mode == .paused
         VStack(alignment: .leading, spacing: Theme.s) {
             if model.mode == .consent || model.mode == .off {
-                Button(Copy.turnOnCamera + "…") { model.openConsent() }.buttonStyle(PrimaryButtonStyle())
+                Button(Copy.turnOnCamera + "…") { model.openConsent() }.a11yTitle(Copy.turnOnCamera + "…").buttonStyle(PrimaryButtonStyle())
             }
             HStack(spacing: Theme.s) {
-                Button(paused ? "Resume" : "Pause") { model.togglePause() }
+                Button(paused ? "Resume" : "Pause") { model.togglePause() }.a11yTitle(paused ? "Resume" : "Pause")
                     .disabled(!live && !paused)
-                Button("Meeting mode") { model.toggleMeeting() }
+                Button("Meeting mode") { model.toggleMeeting() }.a11yTitle("Meeting mode")
                     .buttonStyle(SharedControlStyle(selected: model.held))
                     .accessibilityAddTraits(model.held ? .isSelected : [])
                     .accessibilityValue(model.held ? "on" : "off")
                     .disabled(!live)
-                Button("Recalibrate") { model.recalibrate() }.disabled(!live)
+                Button("Recalibrate") { model.recalibrate() }.a11yTitle("Recalibrate").disabled(!live)
             }
             HStack(spacing: Theme.s) {
-                Button("Today") { model.openToday() }
-                if showInside { Button("Inside Unturtle") { model.openMain() } }
-                Button("Settings") { model.openSettings() }
+                Button("Today") { model.openToday() }.a11yTitle("Today")
+                if showInside { Button("Inside Unturtle") { model.openMain() }.a11yTitle("Inside Unturtle") }
+                Button("Settings") { model.openSettings() }.a11yTitle("Settings")
             }
-            Button("Quit Unturtle") { model.quit() }.buttonStyle(QuietButtonStyle()).padding(.leading, -Theme.m)
+            Button("Quit Unturtle") { model.quit() }.a11yTitle("Quit Unturtle").buttonStyle(QuietButtonStyle()).padding(.leading, -Theme.m)
         }
         .buttonStyle(SharedControlStyle())
         .fixedSize(horizontal: false, vertical: true)

@@ -107,3 +107,10 @@ struct LinkButtonStyle: ButtonStyle {
             .contentShape(Rectangle())
     }
 }
+
+extension View {
+    /// On macOS a Button drawn with a custom ButtonStyle reaches the accessibility tree with its role
+    /// only (no AXTitle, no children; seen with System Events on the running app). Restating the
+    /// visible title keeps VoiceOver's label equal to the text on screen.
+    func a11yTitle(_ title: String) -> some View { accessibilityLabel(Text(title)) }
+}

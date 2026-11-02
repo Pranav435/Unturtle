@@ -26,9 +26,9 @@ struct NudgePanel: View {
                     .accessibilityElement(children: .combine)
                 }
                 HStack(spacing: 18) {
-                    Button(Copy.dismiss) { model.respond(.dismissNudge) }
+                    Button(Copy.dismiss) { model.respond(.dismissNudge) }.a11yTitle(Copy.dismiss)
                         .buttonStyle(LinkButtonStyle())
-                    Button(Copy.notSlouching) { model.respond(.notSlouching) }
+                    Button(Copy.notSlouching) { model.respond(.notSlouching) }.a11yTitle(Copy.notSlouching)
                         .buttonStyle(LinkButtonStyle())
                         .foregroundStyle(Theme.muted)
                 }

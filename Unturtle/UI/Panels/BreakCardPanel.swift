@@ -21,16 +21,16 @@ struct BreakCardPanel: View {
                 .accessibilityElement(children: .combine)
 
                 HStack(spacing: 0) {
-                    Button(Copy.startBreak) { model.startBreak() }
+                    Button(Copy.startBreak) { model.startBreak() }.a11yTitle(Copy.startBreak)
                         .buttonStyle(PrimaryButtonStyle())
-                    Button(Copy.later) { model.respond(.later) }
+                    Button(Copy.later) { model.respond(.later) }.a11yTitle(Copy.later)
                         .buttonStyle(QuietButtonStyle())
-                    Button(Copy.dismiss) { model.respond(.dismissBreak) }
+                    Button(Copy.dismiss) { model.respond(.dismissBreak) }.a11yTitle(Copy.dismiss)
                         .buttonStyle(QuietButtonStyle())
                 }
                 .padding(.top, 16)
 
-                Button(Copy.why) { model.toggleWhy() }
+                Button(Copy.why) { model.toggleWhy() }.a11yTitle(Copy.why)
                     .buttonStyle(LinkButtonStyle())
                     .font(Theme.medium(13))
                     .padding(.top, 12)

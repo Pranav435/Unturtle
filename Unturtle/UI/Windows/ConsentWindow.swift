@@ -29,15 +29,15 @@ struct ConsentWindow: View {
                 Text(Copy.cameraDenied)
                     .font(Theme.body(13)).foregroundStyle(Theme.coralInk)
                     .fixedSize(horizontal: false, vertical: true)
-                Button(Copy.openCameraSettings) { model.openCameraSettings() }
+                Button(Copy.openCameraSettings) { model.openCameraSettings() }.a11yTitle(Copy.openCameraSettings)
                     .buttonStyle(LinkButtonStyle())
             }
 
             HStack(spacing: Theme.s) {
-                Button(Copy.turnOnCamera) { model.turnOnCamera() }
+                Button(Copy.turnOnCamera) { model.turnOnCamera() }.a11yTitle(Copy.turnOnCamera)
                     .buttonStyle(PrimaryButtonStyle())
                     .keyboardShortcut(.defaultAction)
-                Button(Copy.notNow) { model.notNow() }
+                Button(Copy.notNow) { model.notNow() }.a11yTitle(Copy.notNow)
                     .buttonStyle(QuietButtonStyle())
             }
             .padding(.top, Theme.s)

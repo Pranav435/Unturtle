@@ -48,10 +48,10 @@ struct BreakingPanel: View {
                 .padding(.top, 14)
 
                 HStack(spacing: 4) {
-                    Button(Copy.tookBreak) { model.endBreak(took: true) }
+                    Button(Copy.tookBreak) { model.endBreak(took: true) }.a11yTitle(Copy.tookBreak)
                         .buttonStyle(PrimaryButtonStyle())
                         .keyboardShortcut(.defaultAction)
-                    Button(Copy.skip) { model.endBreak(took: false) }
+                    Button(Copy.skip) { model.endBreak(took: false) }.a11yTitle(Copy.skip)
                         .buttonStyle(QuietButtonStyle())
                 }
                 .padding(.top, 16)

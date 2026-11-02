@@ -53,7 +53,7 @@ struct TodayWindow: View {
                 Toggle(Copy.keepHistory, isOn: $m.keepHistory).toggleStyle(.switch).tint(Theme.green)
                     .font(Theme.medium(14))
                 Spacer()
-                Button(Copy.deleteHistory) { model.deleteHistory() }
+                Button(Copy.deleteHistory) { model.deleteHistory() }.a11yTitle(Copy.deleteHistory)
                     .buttonStyle(SharedControlStyle())
             }
 
