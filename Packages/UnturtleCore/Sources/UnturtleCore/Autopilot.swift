@@ -1,4 +1,4 @@
-// The Autopilot script as data. The App runs it through Session
+// The Autopilot script as data (invite, Break room, "Keep going", summary, Done). The App runs it through Session
 // actions and view state, prints "MARK <name> <seconds>", and fails on any 60 s wait.
 
 public enum Autopilot {
@@ -6,7 +6,10 @@ public enum Autopilot {
         case mode(SessionMode)
         case level(Int)
         case detectorAway
-        case breakBack
+        /// The guided Break finished its first move and asks "Keep going?".
+        case keepGoingAsked
+        /// The guided Break reached its summary.
+        case summary
     }
 
     public enum Action: Sendable, Equatable {
@@ -45,8 +48,10 @@ public enum Autopilot {
         Step(delay: 0, waitFor: .level(3), action: nil, mark: "level3"),
         Step(delay: 1.3, waitFor: nil, action: .openWhy, mark: "why"),
         Step(delay: 3.6, waitFor: nil, action: .session(.startBreak), mark: "break"),
-        Step(delay: 0, waitFor: .detectorAway, action: nil, mark: "away"),
-        Step(delay: 0, waitFor: .breakBack, action: nil, mark: "back"),
+        // The Break room: after the first move (done or moved on) it asks "Keep going?".
+        Step(delay: 0, waitFor: .keepGoingAsked, action: nil, mark: "first-move"),
+        Step(delay: 1.2, waitFor: nil, action: .session(.keepGoing), mark: "keep-going"),
+        Step(delay: 0, waitFor: .summary, action: nil, mark: "summary"),
         Step(delay: 1.6, waitFor: nil, action: .session(.endBreak(took: true)), mark: "confirmed"),
         Step(delay: 2.4, waitFor: nil, action: .session(.toggleMeeting), mark: "meeting-on"),
         Step(delay: 2.4, waitFor: nil, action: .session(.toggleMeeting), mark: "meeting-off"),
@@ -60,7 +65,8 @@ public enum Autopilot {
         case .mode(let m): session.mode == m
         case .level(let l): session.policy.level == l
         case .detectorAway: session.detector?.state == .away
-        case .breakBack: session.breakTracker?.back == true
+        case .keepGoingAsked: session.guided?.phase == .keepGoing
+        case .summary: session.guided?.phase == .summary
         }
     }
 }

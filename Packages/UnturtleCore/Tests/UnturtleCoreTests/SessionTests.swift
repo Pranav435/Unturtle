@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import UnturtleCore
 import UnturtleReplay
@@ -129,29 +130,212 @@ import UnturtleReplay
         #expect(fx.prompts.isEmpty)
     }
 
-    @Test func breakFlowFreshensEnduranceAndLearns() {
-        var r = Rig()
+    /// Two dismissed nudges, then the next slouch is the Break invite.
+    private func reachInvite(_ r: inout Rig) -> [SessionEffect] {
         r.calibrate()
         r.run(10, me)
-        // Two dismissals, then the Break suggestion.
         for _ in 0..<2 {
             r.run(30, low)
             _ = r.perform(.dismissNudge)
             r.run(301, me)
         }
-        r.run(30, low)
+        return r.run(30, low)
+    }
+
+    @Test func theInviteStartsABreakThatAnyEndConfirms() {
+        var r = Rig()
+        let fx = reachInvite(&r)
+        #expect(fx.invites == [.posture(.headDrop)])
+        #expect(!fx.contains { if case .showPrompt(3, _) = $0 { true } else { false } })
         #expect(r.s.shownLevel == 3)
-        _ = r.perform(.startBreak)
+        let start = r.perform(.startBreak)
+        #expect(start.has(.breakEvent(.watch(0))))
         #expect(r.s.mode == .breaking)
-        r.run(30, nil)
+        #expect(r.s.guided?.routine.reason == .posture(.headDrop))
+        // Valid at once, whatever the phase.
         r.run(5, me)
-        #expect(r.s.breakTracker!.back)
-        let fx = r.perform(.endBreak(took: true))
-        #expect(fx.has(.toast("Nice. Back to it.")))
-        #expect(r.s.mode == .monitoring)
+        let fx2 = r.perform(.endBreak(took: true))
+        #expect(fx2.has(.toast("Nice. Back to it.")))
+        #expect(fx2.contains { if case .persistDay = $0 { true } else { false } })
+        #expect(r.s.mode == .monitoring && r.s.guided == nil)
         #expect(r.s.endurance.timing && r.s.endurance.since == 0)
+        #expect(r.s.sitting.current == 0 && r.s.sitting.today > 0)
+        #expect(r.s.stats.breaks == 1)
         r.run(5, me)
         #expect(r.s.policy.log.contains { $0.text.hasPrefix("Back after the break and sitting easy") })
+    }
+
+    @Test func closingTheSummaryWithoutDoneCountsAsSkipped() {
+        var r = Rig()
+        r.calibrate()
+        r.run(5, me)
+        _ = r.perform(.takeBreakNow)
+        r.run(2, me)
+        let fx = r.perform(.endBreak(took: false))
+        #expect(fx.contains { if case .event(let e) = $0 { e.action == .skipped && e.level == 4 } else { false } })
+        #expect(r.s.stats.breaks == 0)
+        #expect(r.s.sitting.current > 0)
+    }
+
+    @Test func takeBreakNowUsesTheLeadPostureWhenDriftingElseManual() {
+        var calm = Rig()
+        calm.calibrate()
+        calm.run(5, me)
+        let fx = calm.perform(.takeBreakNow)
+        #expect(fx.has(.breakEvent(.watch(0))))
+        #expect(calm.s.mode == .breaking)
+        #expect(calm.s.guided?.routine.reason == .manual)
+        do { let ok = calm.perform(.takeBreakNow) == []; #expect(ok) }       // one break at a time
+
+        var slouching = Rig()
+        slouching.calibrate()
+        slouching.run(30, low)
+        _ = slouching.perform(.takeBreakNow)
+        #expect(slouching.s.guided?.routine.reason == .posture(.headDrop))
+        #expect(slouching.s.shownLevel == 4)
+    }
+
+    @Test func breakRoomActionsOnlyActInABreak() {
+        var r = Rig()
+        r.calibrate()
+        for a in [SessionAction.skipMove, .keepGoing, .enough, .leaveBreak, .endBreak(took: true)] {
+            let ok = r.perform(a) == []
+            #expect(ok)
+        }
+    }
+
+    @Test func sittingTimeCountsWhileSeatedAndDrawsTheDayStrip() {
+        var r = Rig()
+        r.calibrate()
+        r.run(120, me)
+        #expect(abs(r.s.sitting.current - 120) < 2)
+        #expect(r.s.day.segments.map(\.kind) == [.sitting])
+        let seg = r.s.day.segments[0]
+        #expect(abs((seg.end - seg.start) - 120) < 2)
+        #expect(seg.end <= r.s.config.clock.secondsOfDay(r.s.sim) + 0.01)
+    }
+
+    @Test func twoMinutesAwayEndsTheSitAndShowsAsAway() {
+        var r = Rig()
+        r.calibrate()
+        r.run(60, me)
+        r.run(200, nil)
+        #expect(r.s.sitting.current == 0)
+        #expect(r.s.sitting.longest > 60)
+        #expect(r.s.day.segments.contains { $0.kind == .away })
+    }
+
+    @Test func standingIsOffTheSeatAndSittingBackDownResumes() {
+        var r = Rig()
+        r.calibrate()
+        r.run(30, me)
+        let before = r.s.sitting.current
+        r.run(60, me.with { $0.shY = 0.6 })
+        #expect(r.s.sitting.current < before + 3)       // smoothing lets the first moment through
+        #expect(r.s.day.segments.last?.kind == .away)
+        r.run(10, me)
+        #expect(r.s.sitting.current > before)
+    }
+
+    @Test func someoneElseCountsNothing() {
+        var r = Rig()
+        r.calibrate()
+        r.run(5, me)
+        r.run(15, nil)
+        let other = SyntheticPerson().with { $0.build = 2.5; $0.faceH = 0.19 }
+        r.run(30, other)
+        let sitting = r.s.sitting.today, segments = r.s.day.segments
+        r.run(60, other)
+        #expect(r.s.sitting.today == sitting)
+        #expect(r.s.day.segments == segments)
+    }
+
+    @Test func aLongSitOffersTheSameInviteOnce() {
+        var c = Rig.config()
+        c.sitLimit = 20
+        var r = Rig(c)
+        r.calibrate()
+        let fx = r.run(21 * 60, me)
+        #expect(fx.invites == [.longSit(minutes: 20)])
+        #expect(fx.contains { if case .event(let e) = $0 { e.action == .longSitInvite } else { false } })
+        #expect(r.s.inviteReason == .longSit(minutes: 20))
+        // Starting it opens a Break for that reason.
+        _ = r.perform(.startBreak)
+        #expect(r.s.guided?.routine.reason == .longSit(minutes: 20))
+    }
+
+    @Test func setSitLimitClampsToTwentyToNinety() {
+        var s = Session(config: Rig.config())
+        _ = s.perform(.setSitLimit(minutes: 5))
+        #expect(s.sitting.limit == 20 * 60)
+        _ = s.perform(.setSitLimit(minutes: 500))
+        #expect(s.sitting.limit == 90 * 60)
+        _ = s.perform(.setSitLimit(minutes: 45))
+        #expect(s.sitting.limit == 45 * 60)
+    }
+
+    @Test func aCallHoldsPromptsLogsCallTimeAndDelaysInvitesAfterwards() {
+        var r = Rig()
+        r.calibrate()
+        r.run(30, low)
+        #expect(r.s.shownLevel == 1)
+        let fx = r.perform(.setOnCall(true))
+        #expect(fx.has(.hidePrompts))
+        #expect(r.s.promptsHeld && r.s.shownLevel == 0)
+        do { let ok = r.run(60, low).prompts.isEmpty; #expect(ok) }
+        #expect(r.s.day.segments.last?.kind == .call)
+        r.run(60, me)
+        _ = r.perform(.setOnCall(false))
+        #expect(r.s.policy.inviteHeldUntil == r.s.sim + 60)
+        do { let ok = r.perform(.setOnCall(false)) == []; #expect(ok) }
+    }
+
+    @Test func persistDayEveryMinuteWhileLive() {
+        var r = Rig()
+        r.calibrate()
+        let fx = r.run(125, me)
+        let saves = fx.compactMap { if case .persistDay(let d) = $0 { d } else { nil } }
+        #expect(saves.count == 2)
+        #expect(saves.last!.day == "demo" && saves.last!.sittingToday > 100)
+    }
+
+    @Test func newDayResetsSittingDayAndCounts() {
+        var r = Rig()
+        r.calibrate()
+        r.run(30, low)
+        _ = r.perform(.dismissNudge)
+        r.run(60, me)
+        #expect(r.s.stats.dismissed == 1 && r.s.sitting.today > 0)
+        let fx = r.perform(.newDay)
+        #expect(r.s.stats == TodayStats())
+        #expect(r.s.sitting.today == 0 && r.s.sitting.longest == 0 && r.s.day.segments.isEmpty)
+        let saved = fx.compactMap { if case .persistDay(let d) = $0 { d } else { nil } }
+        #expect(saved.count == 1 && saved[0].events.isEmpty && saved[0].segments.isEmpty)
+    }
+
+    @Test func todaysRecordIsRestoredOnlyForTheSameDay() {
+        var rec = DayRecord(day: "demo", sittingToday: 900, longestSit: 600)
+        rec.stats.breaks = 2
+        rec.segments = [DaySegment(kind: .sitting, start: 38_400, end: 39_300)]
+        var c = Rig.config()
+        c.today = rec
+        let same = Session(config: c)
+        #expect(same.sitting.today == 900 && same.sitting.longest == 600)
+        #expect(same.stats.breaks == 2 && same.day.segments.count == 1)
+        rec.day = "2020-01-01"
+        c.today = rec
+        let old = Session(config: c)
+        #expect(old.sitting.today == 0 && old.stats.breaks == 0 && old.day.segments.isEmpty)
+    }
+
+    @Test func aPauseShowsAsOffTimeWhenRealTimePasses() {
+        var c = Rig.config(saved: calibrated())
+        c.clock = SimClock(demo: false, startWall: Date(timeIntervalSince1970: 36_000), timeZone: TimeZone(identifier: "UTC")!)
+        var s = Session(config: c)
+        _ = s.perform(.consent)
+        _ = s.perform(.togglePause)
+        s.idle(seconds: 600)
+        #expect(s.day.segments == [DaySegment(kind: .off, start: 36_000, end: 36_600)])
     }
 
     @Test func theFirstDriftAfterAFreshStartIsAHold() {

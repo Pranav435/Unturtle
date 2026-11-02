@@ -123,6 +123,9 @@ func runClip(_ url: URL) throws -> Bool {
         while host < t0 + seconds {
             for e in tick(loop, label: label) {
                 if case .showPrompt(let l, let p) = e { shown.append((host - t0, l, p)) }
+                if case .showInvite(let why) = e {
+                    if case .posture(let p) = why { shown.append((host - t0, 3, p)) } else { shown.append((host - t0, 3, nil)) }
+                }
                 if case .backToBaseline = e { print(String(format: "  %@ +%.1f s  back to your baseline", label, host - t0)) }
             }
             if let r = s.detector?.reading { for (p, v) in r.values { values[label, default: [:]][p, default: []].append(v) } }
