@@ -1,19 +1,45 @@
 import Foundation
 
-/// The only module that writes a file: Application Support/Unturtle/events.json.
+/// Everything kept about one day (DECISION 54: today only).
+public struct DayRecord: Codable, Sendable, Equatable {
+    /// `SimClock.dayKey`, e.g. "2026-11-02".
+    public var day: String
+    public var events: [EventSummary]
+    public var segments: [DaySegment]
+    public var stats: TodayStats
+    /// Seconds seen in the seat today.
+    public var sittingToday: Double
+    public var longestSit: Double
+
+    public init(day: String, events: [EventSummary] = [], segments: [DaySegment] = [], stats: TodayStats = TodayStats(),
+                sittingToday: Double = 0, longestSit: Double = 0) {
+        self.day = day; self.events = events; self.segments = segments; self.stats = stats
+        self.sittingToday = sittingToday; self.longestSit = longestSit
+    }
+}
+
+/// The only module that writes a file: Application Support/Unturtle/events.json, holding one
+/// DayRecord. A record from another day (or an older format) is discarded on load.
 /// Disabled means nothing is written. deleteAll() removes the file and clears memory.
 public struct HistoryStore: Sendable {
     public let fileURL: URL
     public var enabled: Bool
-    public private(set) var events: [EventSummary] = []
+    /// The day this store is for (`SimClock.dayKey`).
+    public let today: String
+    /// Today's record, or nil when nothing has been kept yet.
+    public private(set) var record: DayRecord?
 
-    /// Loads existing events from `fileURL` if present.
-    public init(fileURL: URL, enabled: Bool) {
+    public var events: [EventSummary] { record?.events ?? [] }
+
+    /// Loads today's record from `fileURL` if present and from `today`.
+    public init(fileURL: URL, enabled: Bool, today: String) {
         self.fileURL = fileURL
         self.enabled = enabled
+        self.today = today
         if let data = try? Data(contentsOf: fileURL),
-           let loaded = try? JSONDecoder().decode([EventSummary].self, from: data) {
-            events = loaded
+           let loaded = try? JSONDecoder().decode(DayRecord.self, from: data),
+           loaded.day == today {
+            record = loaded
         }
     }
 
@@ -23,20 +49,33 @@ public struct HistoryStore: Sendable {
         return base.appendingPathComponent("Unturtle", isDirectory: true).appendingPathComponent("events.json")
     }
 
+    /// Appends to today's record.
     public mutating func add(_ event: EventSummary) {
         guard enabled else { return }
-        events.append(event)
-        do {
-            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(events)
-            try data.write(to: fileURL, options: .atomic)
-        } catch {
-            // History is best-effort; a failed write must never break monitoring.
-        }
+        var r = record ?? DayRecord(day: today)
+        r.events.append(event)
+        record = r
+        write(r)
+    }
+
+    /// Replaces today's record (the Session's `.persistDay`). A record for another day starts that day.
+    public mutating func save(_ r: DayRecord) {
+        guard enabled else { return }
+        record = r
+        write(r)
     }
 
     public mutating func deleteAll() {
         try? FileManager.default.removeItem(at: fileURL)
-        events = []
+        record = nil
+    }
+
+    private func write(_ r: DayRecord) {
+        do {
+            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(r).write(to: fileURL, options: .atomic)
+        } catch {
+            // History is best-effort; a failed write must never break monitoring.
+        }
     }
 }

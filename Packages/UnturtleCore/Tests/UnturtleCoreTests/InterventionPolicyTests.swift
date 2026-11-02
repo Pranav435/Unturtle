@@ -3,15 +3,18 @@ import Testing
 import UnturtleReplay
 
 @Suite struct InterventionPolicyTests {
-    private let head = drifting()
-    private let lean = drifting(me.with { $0.leanIn = 0.3 })
-    private let ok = calm()
+    let head = drifting()
+    let lean = drifting(me.with { $0.leanIn = 0.3 })
+    let ok = calm()
 
     /// Ticks once a second from `from` to `to` (inclusive) with `d`.
     @discardableResult
-    private func run(_ p: inout InterventionPolicy, _ d: PostureDetector, _ from: Int, _ to: Int, held: Bool = false, endurance: Endurance? = nil) -> Int {
+    func run(_ p: inout InterventionPolicy, _ d: PostureDetector, _ from: Int, _ to: Int, held: Bool = false,
+                     endurance: Endurance? = nil, sittingDue: Bool = false, sitMinutes: Int = 0) -> Int {
         var l = p.level
-        for t in from...to { l = p.tick(now: Double(t), detector: d, held: held, dtSim: 1, endurance: endurance) }
+        for t in from...to {
+            l = p.tick(now: Double(t), detector: d, held: held, dtSim: 1, endurance: endurance, sittingDue: sittingDue, sitMinutes: sitMinutes)
+        }
         return l
     }
 
@@ -122,7 +125,8 @@ import UnturtleReplay
         run(&p, ok, 1300, 1300, endurance: e)
         #expect(p.level == 0)                        // once per fresh start
         p.freshStart()
-        do { let ok = run(&p, ok, 1301, 1301, endurance: e) == 3; #expect(ok) }
+        do { let ok = run(&p, ok, 1301, 1301, endurance: e) == 0; #expect(ok) }     // the shared budget: 30 min since the last invite
+        do { let ok = run(&p, ok, 1800, 1800, endurance: e) == 3; #expect(ok) }
     }
 
     @Test func enduranceWaitsForThreeHolds() {
@@ -144,6 +148,105 @@ import UnturtleReplay
         #expect(p.cooldownUntil == 2000 + 2700)
         p.respond(.breakDone, now: 5000)
         #expect(p.cooldownUntil == 5600)
+    }
+}
+
+extension InterventionPolicyTests {
+    @Test func theInviteNamesWhyItCame() {
+        var p = InterventionPolicy()
+        run(&p, head, 0, 90)
+        #expect(p.level == 3 && p.inviteReason == .posture(.headDrop))
+
+        var silent = InterventionPolicy(sound: false)
+        run(&silent, lean, 0, 90)
+        #expect(silent.inviteReason == .posture(.leanIn))
+
+        var e = Endurance(holds: [40 * 60, 42 * 60, 38 * 60])
+        e.fresh()
+        _ = e.advance(dtSim: 37 * 60, measuring: true, drifting: false)
+        var q = InterventionPolicy()
+        run(&q, ok, 0, 0, endurance: e)
+        #expect(q.inviteReason == .endurance)
+    }
+
+    @Test func aLongSitIsOfferedAtLevelZeroWithItsMinutes() {
+        var p = InterventionPolicy()
+        do { let l = run(&p, ok, 0, 0, sittingDue: false, sitMinutes: 52); #expect(l == 0) }
+        do { let l = run(&p, ok, 1, 1, sittingDue: true, sitMinutes: 52); #expect(l == 3) }
+        #expect(p.inviteReason == .longSit(minutes: 52))
+        #expect(p.posture == nil)
+        #expect(p.reason == "You've been sitting for about 52 minutes without a break.")
+        #expect(texts(p).last!.hasPrefix("Sitting 52 min"))
+    }
+
+    @Test func aLongSitWaitsForTheCooldownAndSnooze() {
+        var p = InterventionPolicy()
+        run(&p, ok, 0, 0, sittingDue: true, sitMinutes: 50)
+        p.respond(.later, now: 1)
+        do { let l = run(&p, ok, 2, 1200, sittingDue: true, sitMinutes: 50); #expect(l == 0) }      // snoozed 20 min
+        // The shared budget (30 min since the first invite) is the later gate.
+        do { let l = run(&p, ok, 1201, 1799, sittingDue: true, sitMinutes: 50); #expect(l == 0) }
+        do { let l = run(&p, ok, 1800, 1800, sittingDue: true, sitMinutes: 50); #expect(l == 3) }
+    }
+
+    @Test func aNudgeComesBeforeALongSit() {
+        var p = InterventionPolicy()
+        do { let l = run(&p, head, 0, 0, sittingDue: true, sitMinutes: 50); #expect(l == 1) }
+    }
+
+    @Test func oneBudgetNoInviteWithinThirtyMinutesOfTheLast() {
+        var p = InterventionPolicy()
+        run(&p, head, 0, 90)                                   // slouch invite at 90
+        #expect(p.level == 3 && p.lastInviteAt == 90)
+        p.respond(.startBreak, now: 100)
+        p.respond(.breakSkipped, now: 130)                     // cooldown 10 min, ends 730
+        run(&p, ok, 131, 731)
+        // Long sit due at 731: only 641 s since the last invite.
+        do { let l = run(&p, ok, 732, 1889, sittingDue: true, sitMinutes: 50); #expect(l == 0) }
+        do { let l = run(&p, ok, 1890, 1890, sittingDue: true, sitMinutes: 50); #expect(l == 3) }     // 90 + 1800
+    }
+
+    @Test func theLadderWaitsForTheBudgetInsteadOfEscalating() {
+        var p = InterventionPolicy()
+        run(&p, ok, 0, 0, sittingDue: true, sitMinutes: 50)    // invite at 0
+        p.respond(.startBreak, now: 5)
+        p.respond(.breakSkipped, now: 6)                       // cooldown ends 606
+        run(&p, head, 607, 700)                                // nudge, chime, still no invite
+        #expect(p.level == 2)
+        do { let l = run(&p, head, 701, 1800); #expect(l == 3) }                                       // budget opens at 1800
+    }
+
+    @Test func twoDismissalsStillEscalateInsideTheBudget() {
+        var p = InterventionPolicy()
+        run(&p, ok, 0, 0, sittingDue: true, sitMinutes: 50)    // an invite at 0
+        p.respond(.later, now: 1)                              // snoozed until 1201
+        run(&p, head, 1201, 1201)
+        p.respond(.dismissNudge, now: 1202)
+        run(&p, lean, 1203, 1203)
+        p.respond(.dismissNudge, now: 1204)
+        // 1505 is inside the 30 min budget (0 + 1800), but this is decision 33's escalation.
+        do { let l = run(&p, head, 1505, 1505); #expect(l == 3) }
+        #expect(p.inviteReason == .posture(.headDrop))
+    }
+
+    @Test func aFinishedCallHoldsEveryInviteForAMinute() {
+        var p = InterventionPolicy()
+        p.callEnded(now: 100)
+        #expect(p.inviteHeldUntil == 160)
+        do { let l = run(&p, ok, 101, 159, sittingDue: true, sitMinutes: 50); #expect(l == 0) }
+        do { let l = run(&p, ok, 160, 160, sittingDue: true, sitMinutes: 50); #expect(l == 3) }
+    }
+
+    @Test func aFinishedCallAlsoHoldsTheTwoDismissalsEscalation() {
+        var p = InterventionPolicy()
+        run(&p, head, 0, 0)
+        p.respond(.dismissNudge, now: 1)
+        run(&p, head, 302, 302)
+        p.respond(.dismissNudge, now: 303)
+        p.callEnded(now: 400)
+        do { let l = run(&p, lean, 401, 459); #expect(l == 0) }       // another Posture, so only the call holds it
+        #expect(p.dismissals.count == 2)                       // not consumed by the held attempt
+        do { let l = run(&p, lean, 460, 460); #expect(l == 3) }
     }
 }
 

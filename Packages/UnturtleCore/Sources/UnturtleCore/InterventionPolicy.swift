@@ -3,7 +3,9 @@ import Foundation
 // Transparent rules (ADR 0002, Phase 2 update); every transition writes a note to the Policy log.
 // Nudge once a Posture fills its Trigger window, chime 30 s later, Break suggestion a minute
 // after that. Dismiss quiets that Posture for 5 min; two dismissals within an hour turn the
-// next prompt into a Break suggestion. Endurance can offer a Break before any drift.
+// next prompt into a Break invite. Endurance and the Sitting clock can offer a Break before any
+// drift. Phase 3: all invites share one budget (no invite within 30 min of the last, except the
+// two-dismissals escalation), and a call that just ended holds every invite for a minute.
 
 public struct LogEntry: Sendable, Equatable {
     public var now: Double
@@ -33,6 +35,10 @@ public struct InterventionPolicy: Sendable {
     public static let breakAfterNudgeSilent = 90.0
     public static let quietFor = 5 * minute
     public static let dismissalMemory = 60 * minute
+    /// One shared budget (DECISION 52): at most one invite per 30 min.
+    public static let inviteBudget = 30 * minute
+    /// After a call ends, invites wait this long (DECISION 50).
+    public static let afterCall = 60.0
 
     public var sound: Bool
     public let clock: SimClock
@@ -50,6 +56,12 @@ public struct InterventionPolicy: Sendable {
     /// The Posture the current prompt names (nil for an Endurance Break suggestion).
     public private(set) var posture: Posture?
     public private(set) var reason = ""
+    /// Why the latest level 3 invite came: `.posture(p)` from the Ladder, `.endurance`, `.longSit`.
+    public private(set) var inviteReason: InviteReason?
+    /// When the latest invite was shown (nil: none yet).
+    public private(set) var lastInviteAt: Double?
+    /// No invite may show before this (set when a call ends).
+    public private(set) var inviteHeldUntil: Double = 0
     public private(set) var log: [LogEntry] = []
     /// Times a Nudge cleared because the user sat back up.
     public private(set) var selfCorrections = 0
@@ -67,9 +79,23 @@ public struct InterventionPolicy: Sendable {
     /// A fresh start (monitoring began, or a confirmed Break): Endurance may offer once more.
     public mutating func freshStart() { enduranceOffered = false }
 
+    /// A call just ended: any invite waits a minute.
+    public mutating func callEnded(now: Double) {
+        inviteHeldUntil = now + Self.afterCall
+        note(now, "Call ended \u{2192} any break invite waits a minute.")
+    }
+
+    /// The shared budget, and the hold after a call. The two-dismissals escalation skips the budget only.
+    private func inviteAllowed(_ now: Double, escalation: Bool = false) -> Bool {
+        guard now >= inviteHeldUntil else { return false }
+        if escalation { return true }
+        return lastInviteAt.map { now - $0 >= Self.inviteBudget } ?? true
+    }
+
     /// Called every tick with the detector's view.
     @discardableResult
-    public mutating func tick(now: Double, detector: PostureDetector, held: Bool, dtSim: Double, endurance: Endurance? = nil) -> Int {
+    public mutating func tick(now: Double, detector: PostureDetector, held: Bool, dtSim: Double, endurance: Endurance? = nil,
+                              sittingDue: Bool = false, sitMinutes: Int = 0) -> Int {
         if held { return level }
         guard detector.state == .ok || detector.state == .drift else {
             // Unsure, away, Frozen or someone else: the ladder's timers hold.
@@ -84,7 +110,7 @@ public struct InterventionPolicy: Sendable {
                 level = 0
                 return level
             }
-            if level == 0 { offerEnduranceBreak(now, endurance) }
+            if level == 0 { offerBreak(now, endurance, sittingDue, sitMinutes) }
             return level
         }
         if level == 0 {
@@ -92,16 +118,17 @@ public struct InterventionPolicy: Sendable {
             // Only a Posture past its Line now: the lead of an old drift may sit under it.
             let open = detector.triggered.filter { (quietUntil[$0] ?? 0) <= now }
             guard let p = open.first else {
-                offerEnduranceBreak(now, endurance)
+                offerBreak(now, endurance, sittingDue, sitMinutes)
                 return level
             }
-            posture = p
             dismissals.removeAll { now - $0 >= Self.dismissalMemory }
+            if dismissals.count >= 2, !inviteAllowed(now, escalation: true) { return 0 }
+            posture = p
             if dismissals.count >= 2 {
                 reason = "You've dismissed two nudges since \(clock.label(dismissals[0])). Another reminder won't help, so here's a break instead."
                 note(now, "\(p.name) again after two dismissed nudges \u{2192} offer a break instead.", hi: true)
                 dismissals = []
-                return show(3, now)
+                return show(3, now, .posture(p))
             }
             let value = detector.reading?.values[p] ?? 0
             let far = (detector.scores[p] ?? 0) >= 2
@@ -114,30 +141,43 @@ public struct InterventionPolicy: Sendable {
                 note(now, "Nudge ignored 30 s \u{2192} level 2, one soft chime.", hi: true)
                 return show(2, now)
             }
-            if !sound && now - shownAt >= Self.breakAfterNudgeSilent {
+            if !sound && now - shownAt >= Self.breakAfterNudgeSilent, inviteAllowed(now) {
                 reason = "You've stayed \(Self.phrase(posture)) through a nudge."
                 note(now, "Nudge ignored 90 s, sound is off \u{2192} suggest a break.", hi: true)
-                return show(3, now)
+                return show(3, now, .posture(posture ?? .headDrop))
             }
         }
-        if level == 2 && now - shownAt >= Self.breakAfterChime {
+        if level == 2 && now - shownAt >= Self.breakAfterChime && inviteAllowed(now) {
             reason = "You've stayed \(Self.phrase(posture)) through a nudge and a chime."
             note(now, "Still there a minute after the chime \u{2192} level 3, suggest a break.", hi: true)
-            return show(3, now)
+            return show(3, now, .posture(posture ?? .headDrop))
         }
         if level == 3 && now - shownAt >= 6 * Self.minute { level3Timeout(now) }
         return level
     }
 
-    private mutating func offerEnduranceBreak(_ now: Double, _ endurance: Endurance?) {
-        guard !enduranceOffered, let e = endurance, e.due, let typical = e.typical,
-              now >= cooldownUntil, now >= snoozeUntil else { return }
+    /// Level 0, nothing else shown: Endurance first, then the Sitting clock. Both need the cooldowns,
+    /// the snooze and the shared budget to allow it.
+    private mutating func offerBreak(_ now: Double, _ endurance: Endurance?, _ sittingDue: Bool, _ sitMinutes: Int) {
+        guard now >= cooldownUntil, now >= snoozeUntil, inviteAllowed(now) else { return }
+        if offerEnduranceBreak(now, endurance) { return }
+        guard sittingDue else { return }
+        posture = nil
+        reason = "You've been sitting for about \(sitMinutes) minutes without a break."
+        note(now, "Sitting \(sitMinutes) min, past your limit \u{2192} suggest standing up for 20 seconds.", hi: true)
+        show(3, now, .longSit(minutes: sitMinutes))
+    }
+
+    @discardableResult
+    private mutating func offerEnduranceBreak(_ now: Double, _ endurance: Endurance?) -> Bool {
+        guard !enduranceOffered, let e = endurance, e.due, let typical = e.typical else { return false }
         enduranceOffered = true
         posture = nil
         let usual = Int((typical / 60).rounded()), been = Int((e.since / 60).rounded(.down))
         reason = "Your posture usually holds about \(usual) minutes after a break. It's been \(been)."
         note(now, "Endurance: usually \(usual) min, it's been \(been) \u{2192} suggest a break before the slouch.", hi: true)
-        show(3, now)
+        show(3, now, .endurance)
+        return true
     }
 
     /// The Reason under "Why am I seeing this?" for a Nudge.
@@ -169,9 +209,13 @@ public struct InterventionPolicy: Sendable {
     }
 
     @discardableResult
-    private mutating func show(_ lv: Int, _ now: Double) -> Int {
+    private mutating func show(_ lv: Int, _ now: Double, _ invite: InviteReason? = nil) -> Int {
         level = lv
         shownAt = now
+        if lv == 3 {
+            inviteReason = invite
+            lastInviteAt = now
+        }
         return lv
     }
 

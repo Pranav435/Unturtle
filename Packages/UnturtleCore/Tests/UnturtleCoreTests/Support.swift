@@ -105,7 +105,26 @@ struct Rig {
 }
 
 extension Array where Element == SessionEffect {
-    var prompts: [Int] { compactMap { if case .showPrompt(let l, _) = $0 { l } else { nil } } }
-    var postures: [Posture?] { compactMap { if case .showPrompt(_, let p) = $0 { p } else { nil } } }
+    /// Levels shown, with the Break invite as 3.
+    var prompts: [Int] {
+        compactMap {
+            switch $0 {
+            case .showPrompt(let l, _): l
+            case .showInvite: 3
+            default: nil
+            }
+        }
+    }
+    var postures: [Posture?] {
+        compactMap {
+            switch $0 {
+            case .showPrompt(_, let p): p
+            case .showInvite(.posture(let p)): p
+            case .showInvite: .some(nil)
+            default: nil
+            }
+        }
+    }
+    var invites: [InviteReason] { compactMap { if case .showInvite(let r) = $0 { r } else { nil } } }
     func has(_ e: SessionEffect) -> Bool { contains(e) }
 }

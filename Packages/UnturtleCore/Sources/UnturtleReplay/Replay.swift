@@ -107,6 +107,10 @@ public enum Replay {
                 switch e {
                 case .showPrompt(let level, let posture):
                     r.prompts.append(.init(t: t, level: level, posture: posture, during: label))
+                case .showInvite(let why):
+                    var posture: Posture?
+                    if case .posture(let p) = why { posture = p }
+                    r.prompts.append(.init(t: t, level: 3, posture: posture, during: label))
                 case .backgroundReference:
                     referenced = true
                     nextCheck = t + 5
