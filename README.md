@@ -26,7 +26,7 @@ A Sitting clock sends the same invite after a long sit (your limit, 20–90 min,
 The script builds from a mirror in `$TMPDIR` and copies the `.app` back. Reason: inside `~/Documents` (iCloud-managed), `xcodebuild` blocked forever in `NSFileCoordinator` before reading the project (diagnosed in `BUILD_LOG.md`, Notes). Set `UNTURTLE_BUILD_IN_PLACE=1` to build in place.
 
 ```sh
-cd Packages/UnturtleCore && swift test     # 107 tests, including the synthetic replay suite
+cd Packages/UnturtleCore && swift test     # 211 tests, including the synthetic replay suite
 cd Packages/UnturtleCore && swift run -c release unturtle-replay --clip ../../../4_Prototype/assets/demo-camera.mp4
 
 open build/Build/Products/Debug/Unturtle.app    # real camera

@@ -288,3 +288,13 @@ Started Mon 2 Nov 2026. Grill as MCQs (21 answered decisions, the rest defaulted
   - The summary card reads "1 of 5 moves · On your feet 10 s" with Done and Close.
 - **Found and fixed:** the body was one merged outline, so an arm across the chest vanished into the torso. Each arm is now its own outline drawn over the body.
 - **Not captured:** the Keep going card (on screen for about 1 s at 6×).
+
+## Installed
+
+- **Release build** (`./scripts/build.sh Release`) installed to `/Applications/Unturtle.app` on Mon 2 Nov 2026, about 21:53 IST. It replaces the Phase 1 build from 15:57.
+- **Copy method:** `ditto --norsrc --noextattr --noqtn`. A plain `ditto` carried `com.apple.FinderInfo` across, which made `codesign --verify --strict` fail.
+- **Checks:**
+  - Entitlements are exactly `app-sandbox` and `device.camera`.
+  - The signature is valid, with team `UKGCS25ZFJ`.
+  - Registered with Launch Services.
+- **Not launched:** the user launches it first.
