@@ -241,6 +241,9 @@ final class AppModel {
     @ObservationIgnored private var suspended = false
     @ObservationIgnored private var systemEvents: SystemEvents?
     @ObservationIgnored private var hotkey: GlobalHotkey?
+    @ObservationIgnored private var cameraWatcher: CameraWatcher?
+    /// Real time of the last Work hours check (every 5 s).
+    @ObservationIgnored private var lastHoursCheck = -Double.infinity
     @ObservationIgnored var autopilotRunner: AutopilotRunner?
 
     enum Keys {
@@ -301,7 +304,7 @@ final class AppModel {
             pipeline = CapturePipeline(source: v)
         } else {
             video = nil
-            pipeline = CapturePipeline(source: CameraFrameSource())
+            pipeline = CapturePipeline(source: CameraFrameSource(deviceID: d.string(forKey: Keys.cameraID)))
         }
         pipeline.setBackgroundChecks(enabled: !demo)
         clockLabel = session.label(0)
@@ -321,6 +324,10 @@ final class AppModel {
             onResume: { [weak self] in self?.systemResume() }
         )
         hotkey = GlobalHotkey { [weak self] in self?.primaryAction() }
+        if !demo {
+            cameras = CameraList.available()
+            cameraWatcher = CameraWatcher { [weak self] in self?.cameras = CameraList.available() }
+        }
         if autopilot { autopilotRunner = AutopilotRunner(model: self) }
         if !demo, UserDefaults.standard.bool(forKey: Keys.consented),
            AVCaptureDevice.authorizationStatus(for: .video) == .authorized {
@@ -410,8 +417,56 @@ final class AppModel {
     }
 
     func togglePause() {
-        perform(.togglePause)
+        if mode == .paused { resume() } else { pause(until: nil, reason: .manual) }
+    }
+
+    /// Pause menu: 30 min, 1 h, or until tomorrow (the next Work hours start, else 8:00).
+    func pause(for duration: PauseDuration) {
+        let now = Date()
+        let until: Date
+        switch duration {
+        case .halfHour: until = now.addingTimeInterval(30 * 60)
+        case .hour: until = now.addingTimeInterval(60 * 60)
+        case .untilTomorrow:
+            let cal = Calendar.current
+            let tomorrow = cal.startOfDay(for: cal.date(byAdding: .day, value: 1, to: now) ?? now)
+            let minutes = workHours.enabled ? workHours.start : 8 * 60
+            until = tomorrow.addingTimeInterval(TimeInterval(minutes * 60))
+        }
+        pause(until: until, reason: .manual)
+    }
+
+    func resume() {
+        pausedUntil = nil
+        pauseReason = nil
+        if mode == .paused { perform(.togglePause) }
         announce(statusText, priority: .medium)
+    }
+
+    /// The camera turns off while paused (DECISIONS, Phase 3 "Pause menu").
+    private func pause(until: Date?, reason: PauseReason) {
+        if mode != .paused { perform(.togglePause) }
+        guard mode == .paused else { return }
+        pausedUntil = until
+        pauseReason = reason
+        announce(statusText, priority: .medium)
+    }
+
+    /// A timed pause runs out; Work hours pause and resume (checked every 5 s; never in Demo mode).
+    private func checkSchedule(_ now: Double) {
+        guard now - lastHoursCheck >= 5 else { return }
+        lastHoursCheck = now
+        if mode == .paused, let until = pausedUntil, Date() >= until { resume(); return }
+        guard !demo, workHours.enabled else {
+            if pauseReason == .offHours { resume() }
+            return
+        }
+        let working = workHours.isWorking(Date())
+        if !working && pauseReason == nil && (mode == .monitoring || mode == .calibrating) {
+            pause(until: nil, reason: .offHours)
+        } else if working && pauseReason == .offHours {
+            resume()
+        }
     }
 
     /// Speaks the Policy log line a response just wrote, so a choice is never silent to VoiceOver.
@@ -461,10 +516,15 @@ final class AppModel {
     /// Summary: Done (true) counts the Break; Close (false) counts it as skipped.
     func finishBreak(done: Bool) {}
     func toggleMute() { musicMuted.toggle() }
-    func pause(for duration: PauseDuration) {}
-    func resume() {}
-    /// nil: the system default camera.
-    func selectCamera(_ id: String?) {}
+    /// nil: the system default camera. A different camera sees you from a new angle, so a
+    /// running session re-baselines (10 s comfortable; Lines carry over).
+    func selectCamera(_ id: String?) {
+        guard id != selectedCameraID else { return }
+        selectedCameraID = id
+        UserDefaults.standard.set(id, forKey: Keys.cameraID)
+        (pipeline.source as? CameraFrameSource)?.select(deviceID: id)
+        if mode == .monitoring { perform(.rebaseline) }
+    }
 
     /// The global hotkey: the current prompt's primary action, or open the main window.
     func primaryAction() {
@@ -496,6 +556,7 @@ final class AppModel {
         let now = CACurrentMediaTime()
         let gap = max(0, now - lastTick)
         lastTick = now
+        checkSchedule(now)
         syncCapture()
         // Time with no live tick (paused, consent, off, lock, sleep) still passes on the real clock.
         if suspended || !isLive {

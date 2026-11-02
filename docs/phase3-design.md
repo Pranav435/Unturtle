@@ -105,10 +105,10 @@ Seated moves come first and the standing move comes last, because a laptop camer
 
 | Reason | Moves |
 |---|---|
-| Head drop | neck tilt L, neck tilt R, head turn L, head turn R, shoulder shrugs, stand and reach |
+| Head drop | neck tilt L, neck tilt R, head turn L, head turn R, stand and reach |
 | Leaning in | hands behind head, cross-body L, cross-body R, shoulder rolls, stand and reach |
 | Sinking | reach overhead, shoulder shrugs, side bend L, side bend R, stand up |
-| Side lean | side bend L, side bend R, neck tilt L, neck tilt R, shoulder rolls, stand and reach |
+| Side lean | side bend L, side bend R, neck tilt L, neck tilt R, stand and reach |
 | Long sit, Endurance, manual | stand up, reach overhead, side bend L, side bend R, shoulder rolls |
 
 `GuidedBreak.swift` replaces `BreakTracker`:

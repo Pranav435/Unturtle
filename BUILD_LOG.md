@@ -222,3 +222,26 @@ REPLAY pass
   - The main window's Today strip paired five values with the six labels, so every count after "prompts" was misnamed, for VoiceOver too. Both Today views now read `AppModel.todayValues`.
   - The "yours"/"now" ghost labels overlapped at the preview's top edge.
 - Not verified here, needs a person: the real webcam (frame-rate switching, background check on a real desk, launch check), the spoken calibration steps, VoiceOver on the new panels and Settings lines.
+
+# Phase 3: guided breaks and a useful app
+
+Started Mon 2 Nov 2026. Grill as MCQs (21 answered decisions, the rest defaulted: `DECISIONS.md` 34–54), then design (`docs/phase3-design.md`), interface stubs in Core and `AppModel`, and four parallel build tracks, each in its own git worktree off branch `phase3` (commit `b12d049`). Opus architects and integrates; every track, research task and document is a Sonnet agent.
+
+| Time (IST) | Event |
+|---|---|
+| ~20:05 | Grill starts. Research agents dispatched. |
+| 20:43 | Decisions locked. Design written. |
+| 20:48 | Stubs compile (`swift build`, `./scripts/build.sh Debug` green). Branch `phase3`, commit `b12d049`. |
+| 20:50 | Tracks A1, A2, B, C and the PDF dispatched. |
+
+## Agents
+
+| Agent | Model | Task | Outcome |
+|---|---|---|---|
+| research: break psychology | Sonnet | Compliance levers, music, desk moves, camera checkability, safe claims → `docs/research/break-psychology.md` | Done. Little direct evidence on compliance; reminder fatigue is the firm finding; 14 moves mapped to camera signals. |
+| research: utility features | Sonnet | Features that make break/posture apps worth keeping; macOS feasibility → `docs/research/utility-features.md` | Done. Sitting-time prompts have the best evidence; wrong-moment interruptions are the top uninstall reason; mic-in-use works sandboxed with no entitlement. |
+| doc: unturtle_final.pdf | Sonnet | Full product and architecture reference in Typst, PDF/UA-1 | running |
+| A1 moves | Sonnet | Move library, MoveCheck, Ghost, Routines, GuidedBreak (TDD) | running |
+| A2 session | Sonnet | SittingClock, DayLog, WorkHours, SetupHint, budget and call holds, Session wiring, today-only history (TDD) | running |
+| B break room | Sonnet | Break room, mirror with segmentation, Ghost overlay, BreakMusic, InvitePanel | running |
+| C shell | Sonnet | Native look, Today dashboard, Settings tabs, menu bar, CallMonitor, camera picker | running |
