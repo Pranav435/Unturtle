@@ -80,6 +80,9 @@ final class AppModel {
 
     /// The Break room's state machine while a Break runs.
     private(set) var guided: GuidedBreak?
+    /// The move on is matched and counting: from `.matched` until `.lost` (which waits out a
+    /// second's dropout) or the move ends. Brightens the big count and moves the steps card on.
+    private(set) var moveCounting = false
     /// Why the Break invite (level 3) came.
     private(set) var inviteReason: InviteReason?
     /// The Break room's mute toggle (this break only).
@@ -103,7 +106,7 @@ final class AppModel {
     private(set) var selectedCameraID: String?
     /// Shown once on the Calibration Done step.
     private(set) var setupHint: SetupHint?
-    /// The Break room listens here for holds, reps and the summary (cue tones, music intensity).
+    /// The Break room listens here for Go, matches, the countdown, completed moves and the summary (cue tones, haptics, music).
     @ObservationIgnored var onBreakEvent: ((BreakEvent) -> Void)?
     /// Some app is using an input device right now (CallMonitor), whether or not prompts hold for it.
     @ObservationIgnored private var micInUse = false
@@ -689,6 +692,7 @@ final class AppModel {
                 panels.relayout()
                 announce("\(Copy.inviteTitle(reason)) \(Copy.inviteSub(reason, fallback: session.policy.posture))", priority: .high)
             case .breakEvent(let e):
+                trackCounting(e)
                 onBreakEvent?(e)
                 if let (text, priority) = breakAnnouncement(e) {
                     breakLines.append(text)
@@ -879,7 +883,8 @@ final class AppModel {
     }
 
     /// The Break room speaks through VoiceOver only: each move as it's shown, each completed
-    /// hold, a move the camera couldn't confirm, "Keep going?" and the summary.
+    /// hold, a move the camera couldn't confirm, the move up next, "Keep going?", the summary,
+    /// and each new fix hint while VoiceOver runs (never the system voice: the room has tones only).
     private func breakAnnouncement(_ e: BreakEvent) -> (String, NSAccessibilityPriorityLevel)? {
         guard let g = session.guided else { return nil }
         let total = g.routine.moves.count
@@ -887,9 +892,22 @@ final class AppModel {
         case .watch(let i): return (Copy.announceMove(g.routine.moves[i], i + 1, total), .high)
         case .held: return (Copy.announceHeld, .medium)
         case .movedOn: return (Copy.announceMovedOn, .medium)
+        case .upNext(let i) where g.routine.moves.indices.contains(i):
+            return (Copy.announceUpNext(g.routine.moves[i].name), .medium)
+        case .hint(let i, let hint?) where NSWorkspace.shared.isVoiceOverEnabled && g.routine.moves.indices.contains(i):
+            return (Copy.announceHint(hint, g.routine.moves[i].id), .medium)
         case .keepGoingAsked: return ("\(Copy.keepGoingTitle) \(Copy.keepGoingSub(total - 1))", .high)
         case .summary: return (Copy.announceSummary(g.matchedCount, total, onFeet: g.onFeet), .high)
         default: return nil
+        }
+    }
+
+    /// `moveCounting` follows Core's matched state: on at `.matched`, off at `.lost` and whenever a move starts or ends.
+    private func trackCounting(_ e: BreakEvent) {
+        switch e {
+        case .matched: set(\.moveCounting, true)
+        case .lost, .watch, .go, .held, .movedOn, .skipped, .upNext, .keepGoingAsked, .summary: set(\.moveCounting, false)
+        case .rep, .countdown, .hint: break
         }
     }
 

@@ -109,9 +109,9 @@ final class BreakRoomController {
         case 53:  // Esc
             if case .summary = phase { model.finishBreak(done: false) } else { model.leaveBreak() }
             return true
-        case 49:  // Space
+        case 49:  // Space: skips the move on, or the one named Up next
             switch phase {
-            case .watch, .move: model.skipMove(); return true
+            case .watch, .move, .upNext: model.skipMove(); return true
             default: return false
             }
         case 36, 76:  // Return, keypad Enter
@@ -129,23 +129,37 @@ final class BreakRoomController {
         }
     }
 
-    // MARK: Music
+    // MARK: Music and cue tones
 
+    /// Cue tones (no voice coach, no tone per rep): Go, matched and lost on holds, a tick for each
+    /// of a hold's last 3 s, a chime when a move completes. They follow Break music and the mute.
     private func handle(_ event: BreakEvent) {
         switch event {
-        case .rep: music.tick()
-        case .held: music.chime()
+        case .go: music.go()
+        case .matched(let i): if isHold(i) { music.matched() }
+        case .lost(let i): if isHold(i) { music.lost() }
+        case .countdown: music.tick()
+        case .held:
+            music.chime()
+            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
         case .summary: music.fadeOut()
         default: break
         }
     }
 
-    /// Intensity from the phase: watch 0.7, holds 0.35, reps and standing moves 1.
+    /// Reps go up and down every second or two, so matched and lost would sound per rep: holds only.
+    private func isHold(_ i: Int) -> Bool {
+        guard let moves = model.guided?.routine.moves, moves.indices.contains(i) else { return false }
+        if case .hold = moves[i].kind { return true }
+        return false
+    }
+
+    /// Intensity from the phase: watch, up next and Keep going 0.7, holds 0.35, reps and standing moves 1.
     private func syncMusic() {
         music.silenced = !model.breakMusic || model.musicMuted
         guard let guided = model.guided else { return }
         switch guided.phase {
-        case .watch: music.intensity = 0.7
+        case .watch, .upNext: music.intensity = 0.7
         case .move:
             if let move = guided.current {
                 if case .reps = move.kind { music.intensity = 1 } else { music.intensity = move.standing ? 1 : 0.35 }

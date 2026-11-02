@@ -70,7 +70,7 @@ The window says "stock clip (Pexels 7279471) used as the camera feed" and shows 
 
 ## Measured inference
 
-Measured on this MacBook Air M4: one Vision request for body pose and face rectangles costs about 12 ms per frame in `unturtle-replay` and 18 ms in the running app (Release autopilot, `INFERENCE_MS_AVG`; the Inside panel shows the rolling figure). It runs at most 10 times a second, so roughly 12–18% of one core, about what Phase 1 spent on body pose alone at 15 Hz.
+Measured on this MacBook Air M4: one Vision request for body pose and face rectangles costs about 12 ms per frame in `unturtle-replay` and 18 ms in the running app (Release autopilot, `INFERENCE_MS_AVG`; the Inside panel shows the rolling figure). While monitoring it runs 10 times a second, so roughly 12–18% of one core, about what Phase 1 spent on body pose alone at 15 Hz. In the Break room it runs 20 times a second (two of every three 30 fps camera frames), so the Ghost, your joints and the move checks keep up with quick moves: 15–18 ms a frame, about 30% of one core, and only while the room is open.
 
 ## Honesty notes
 

@@ -84,18 +84,30 @@ struct MovePills: View {
     }
 }
 
-/// Top left, bottom bar and top right of the Break room while a move is on.
+extension MoveID {
+    enum Side { case left, right }
+
+    /// The user's own side for a one-sided move. The room is a mirror, so it's also the screen's side.
+    var side: Side? {
+        switch self {
+        case .neckTiltLeft, .headTurnLeft, .crossBodyLeft, .sideBendLeft: .left
+        case .neckTiltRight, .headTurnRight, .crossBodyRight, .sideBendRight: .right
+        case .shoulderShrugs, .shoulderRolls, .handsBehindHead, .reachOverhead, .standUp, .standAndReach: nil
+        }
+    }
+}
+
+/// The Break room while a move is watched or done. Top left: "Move 2 of 5", the pills, the name,
+/// then the numbered steps. Top right: mute. Right, during Watch only: the Ghost on its own
+/// looping the move, with 3-2-1 to Go. Lower centre: the fix hint over the big count (kept below
+/// the face). Bottom right: Skip move and End break.
 struct BreakRoomHUD: View {
     let model: AppModel
     let guided: GuidedBreak
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var watchStart = 0.0
-    @State private var celebration: Celebration?
-
-    struct Celebration: Equatable {
-        let id = UUID()
-        let label: String
-    }
+    /// `guided.elapsed` when the Watch began; nil until the first phase change is seen.
+    @State private var watchStart: Double?
+    @State private var goFlash: UUID?
 
     private var index: Int {
         switch guided.phase {
@@ -108,50 +120,86 @@ struct BreakRoomHUD: View {
         if case .watch = guided.phase { return true }
         return false
     }
-    private var countdown: Int {
-        max(1, Int(ceil(GuidedBreak.watchSeconds - (guided.elapsed - watchStart))))
+    /// Seconds until the move starts counting.
+    private var watchLeft: Double {
+        max(0, GuidedBreak.watchSeconds - (guided.elapsed - (watchStart ?? guided.elapsed)))
     }
 
     var body: some View {
         ZStack {
-            // A light scrim behind the header keeps white text legible over a bright room.
-            VStack {
+            // Light scrims keep white text legible over a bright room: header above, count and controls below.
+            VStack(spacing: 0) {
                 LinearGradient(colors: [.black.opacity(0.5), .clear], startPoint: .top, endPoint: .bottom).frame(height: 170)
                 Spacer()
+                LinearGradient(colors: [.clear, .black.opacity(0.35)], startPoint: .top, endPoint: .bottom).frame(height: 240)
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
 
-            VStack(alignment: .leading) {
+            VStack(alignment: .leading, spacing: 22) {
                 HStack(alignment: .top) {
                     header
                     Spacer()
                     if model.breakMusic { muteButton }
                 }
+                if let move = guided.current {
+                    let steps = move.steps.isEmpty ? [move.instruction] : move.steps
+                    StepsCard(steps: steps, active: activeStep(move, count: steps.count))
+                        .frame(maxWidth: 400, alignment: .leading)
+                        .accessibilitySortPriority(4)
+                }
                 Spacer()
-                bar
-                    .frame(maxWidth: 940)
-                    .frame(maxWidth: .infinity)
+                HStack {
+                    Spacer()
+                    controls
+                }
             }
             .padding(.horizontal, 36)
             .padding(.top, 32)
             .padding(.bottom, 28)
+
+            if watching, let move = guided.current {
+                HStack {
+                    Spacer()
+                    WatchPanel(move: move, left: watchLeft)
+                }
+                .padding(.trailing, 36)
+                .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
+                .accessibilitySortPriority(3)
+            }
+
+            VStack(spacing: 18) {
+                Spacer()
+                hintPill
+                centre
+                    .frame(width: BigCount.size, height: BigCount.size)
+            }
+            .padding(.bottom, 36)
+            .animation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.25), value: guided.hint)
         }
-        .onChange(of: guided.phase, initial: true) { _, phase in
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: watching)
+        .onChange(of: guided.phase, initial: true) { old, phase in
             if case .watch = phase { watchStart = guided.elapsed }
+            if case .move = phase, case .watch = old { goFlash = UUID() }
         }
-        .onChange(of: guided.outcomes) { old, new in
-            guard let i = new.indices.first(where: { new[$0] == .matched && old[$0] != .matched }) else { return }
-            let isHold: Bool = { if case .hold = guided.routine.moves[i].kind { return true } else { return false } }()
-            let c = Celebration(label: isHold ? Copy.roomHeld : Copy.roomNice)
-            if reduceMotion { celebration = c } else { withAnimation(.spring(duration: 0.3, bounce: 0.35)) { celebration = c } }
-            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+        .task(id: goFlash) {
+            guard goFlash != nil else { return }
+            try? await Task.sleep(for: .seconds(0.8))
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { goFlash = nil }
         }
-        .task(id: celebration?.id) {
-            guard celebration != nil else { return }
-            try? await Task.sleep(for: .seconds(1.2))
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) { celebration = nil }
+    }
+
+    /// The step to do now: none during Watch (all read alike); the action (step 2) until the move
+    /// matches, then the last. Reps stay on the last step once one has counted.
+    private func activeStep(_ move: Move, count: Int) -> Int? {
+        guard !watching else { return nil }
+        guard count > 1 else { return 0 }
+        let started: Bool
+        switch move.kind {
+        case .hold: started = model.moveCounting
+        case .reps: started = model.moveCounting || guided.reps > 0
         }
+        return started ? count - 1 : 1
     }
 
     // MARK: Header
@@ -171,7 +219,7 @@ struct BreakRoomHUD: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(Copy.roomMoveOf(index + 1, total)). \(guided.current?.name ?? "")")
         .accessibilityAddTraits(.isHeader)
-        .accessibilitySortPriority(4)
+        .accessibilitySortPriority(7)
     }
 
     private var muteButton: some View {
@@ -186,78 +234,188 @@ struct BreakRoomHUD: View {
         .accessibilitySortPriority(1)
     }
 
-    // MARK: Bar
+    private var controls: some View {
+        HStack(spacing: 10) {
+            Button(Copy.roomSkipMove) { model.skipMove() }
+                .buttonStyle(RoomButtonStyle())
+                .roomControl()
+                .accessibilityLabel(Copy.roomSkipMove)
+            Button(Copy.roomEndBreak) { model.leaveBreak() }
+                .buttonStyle(RoomButtonStyle())
+                .roomControl()
+                .accessibilityLabel(Copy.roomEndBreak)
+        }
+        .padding(8)
+        .roomGlass(radius: 27)
+        .accessibilitySortPriority(2)
+    }
 
-    private var bar: some View {
-        HStack(spacing: 22) {
-            slot
-                .frame(width: 76, height: 76)
-                .overlay(alignment: .top) { celebrationLabel }
-            VStack(alignment: .leading, spacing: 4) {
-                if watching {
-                    Text(Copy.roomWatch)
-                        .font(.system(size: 13, weight: .semibold))
-                        .textCase(.uppercase)
-                        .tracking(0.8)
-                        .foregroundStyle(Color.white.opacity(0.8))
-                        .accessibilityHidden(true)
+    // MARK: Lower centre
+
+    @ViewBuilder private var hintPill: some View {
+        if !watching, let hint = guided.hint {
+            let id = guided.current?.id
+            HintPill(text: Copy.hint(hint, id), symbol: HintPill.symbol(hint, id))
+                .id(hint)
+                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                .accessibilitySortPriority(6)
+        }
+    }
+
+    @ViewBuilder private var centre: some View {
+        if goFlash != nil {
+            GoBadge(pop: !reduceMotion)
+                .transition(.opacity)
+        } else if !watching, let move = guided.current {
+            Group {
+                switch move.kind {
+                case .hold(let seconds):
+                    BigCount(value: .hold(left: Int(max(0, seconds - guided.held).rounded(.up)),
+                                          fraction: min(1, max(0, guided.held / max(0.1, seconds))),
+                                          counting: model.moveCounting))
+                case .reps(let n):
+                    BigCount(value: .reps(done: guided.reps, of: n))
                 }
-                Text(guided.current?.instruction ?? "")
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundStyle(Color.white)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilitySortPriority(3)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 10) {
-                Button(Copy.roomSkipMove) { model.skipMove() }
-                    .buttonStyle(RoomButtonStyle())
-                    .roomControl()
-                    .accessibilityLabel(Copy.roomSkipMove)
-                Button(Copy.roomEndBreak) { model.leaveBreak() }
-                    .buttonStyle(RoomButtonStyle())
-                    .roomControl()
-                    .accessibilityLabel(Copy.roomEndBreak)
-            }
-            .accessibilitySortPriority(2)
+            .transition(.opacity)
+            .accessibilitySortPriority(5)
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 18)
-        .roomGlass()
     }
+}
 
-    /// "Held" or "Nice", floating just above the ring, then gone.
-    @ViewBuilder private var celebrationLabel: some View {
-        if let celebration {
-            Text(celebration.label)
-                .font(.system(size: 14, weight: .semibold))
+/// The one thing to change, big: a green arrow disc and dark text on a white pill (the highest
+/// contrast over any room). Core shows a hint once the same problem has held 1.5 s and clears it
+/// on a match.
+struct HintPill: View {
+    let text: String
+    let symbol: String
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: symbol)
+                .font(.system(size: 22, weight: .bold))
                 .foregroundStyle(Color.white)
-                .padding(.horizontal, 12).padding(.vertical, 5)
-                .background(Capsule().fill(Theme.green))
-                .offset(y: -44)
-                .transition(reduceMotion ? .opacity : .asymmetric(insertion: .scale(scale: 0.8).combined(with: .opacity), removal: .opacity))
-                .accessibilityHidden(true)
+                .frame(width: 42, height: 42)
+                .background(Circle().fill(Theme.green))
+            Text(text)
+                .font(.system(size: 24, weight: .semibold))
+                .foregroundStyle(Color.black)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .padding(.leading, 10)
+        .padding(.trailing, 26)
+        .padding(.vertical, 9)
+        .background(Capsule().fill(Color.white))
+        .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
+        .frame(maxWidth: 680)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
     }
 
-    @ViewBuilder private var slot: some View {
-        if celebration != nil {
-            DoneRing(pop: !reduceMotion)
-        } else if watching {
-            CountdownRing(number: countdown,
-                          fraction: min(1, max(0, (guided.elapsed - watchStart) / GuidedBreak.watchSeconds)))
-        } else {
-            switch guided.current?.kind {
-            case .hold(let seconds):
-                HoldRing(fraction: min(1, max(0, guided.held / max(0.1, seconds))),
-                         label: Int(max(0, seconds - guided.held).rounded(.up)),
-                         matched: guided.fit?.matched ?? false)
-            case .reps(let n):
-                RepRing(done: guided.reps, of: n)
-            case nil:
-                EmptyView()
+    /// The arrow as seen in the mirror, where the user's left is the screen's left: tilts, turns
+    /// and leans point to the move's side; a cross-body arm points across, to the other side.
+    static func symbol(_ hint: MoveHint, _ move: MoveID?) -> String {
+        let side = move?.side
+        let toward = side == .right ? "arrow.right" : "arrow.left"
+        let across = side == .right ? "arrow.left" : "arrow.right"
+        switch hint {
+        case .comeIntoView: return "person.fill.viewfinder"
+        case .tiltFurther, .tiltOtherWay, .turnFurther, .turnOtherWay, .leanFurther, .leanOtherWay: return toward
+        case .armAcross: return across
+        case .shouldersHigher, .elbowsUp, .armToChest, .armsHigher, .bothArms, .standUp: return "arrow.up"
+        case .shouldersDown: return "arrow.down"
+        case .elbowsWider: return "arrow.left.and.right"
+        }
+    }
+}
+
+/// The numbered steps of the move. During Watch every step reads alike; during the move the step
+/// to do now is bright with a green number and the rest are dimmed.
+struct StepsCard: View {
+    let steps: [String]
+    /// The step to do now; nil: none singled out.
+    let active: Int?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(steps.indices, id: \.self) { i in
+                let on = active == i
+                let lit = active == nil || on
+                HStack(alignment: .firstTextBaseline, spacing: 14) {
+                    Text("\(i + 1)")
+                        .font(.system(size: 15, weight: .bold).monospacedDigit())
+                        .foregroundStyle(Color.white.opacity(lit ? 1 : dim))
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(on ? Theme.green : Color.white.opacity(0.16)))
+                    Text(steps[i])
+                        .font(.system(size: 19, weight: on ? .semibold : .regular))
+                        .foregroundStyle(Color.white.opacity(lit ? 1 : dim))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
+        .padding(.horizontal, 22)
+        .padding(.vertical, 20)
+        .roomGlass(radius: 22)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: active)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Copy.roomStepsLabel(steps))
+        .accessibilityValue(active.map { Copy.roomStepNow($0 + 1) } ?? "")
+    }
+
+    private var dim: Double { contrast == .increased ? 0.8 : 0.6 }
+}
+
+/// During Watch, beside the mirror: the Ghost on its own and bigger, looping the whole move (the
+/// held pose with Reduce Motion), then 3-2-1 to Go.
+struct WatchPanel: View {
+    let move: Move
+    /// Seconds until the move starts counting.
+    let left: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var number: Int { max(1, Int(left.rounded(.up))) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(Copy.roomWatchTitle(move.name))
+                .font(.system(size: 22, weight: .bold))
+                .foregroundStyle(Color.white)
+                .fixedSize(horizontal: false, vertical: true)
+            GhostPreview(move: move)
+                .frame(width: 300, height: 330)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.05)))
+            HStack(alignment: .firstTextBaseline) {
+                Text(left > 3 ? Copy.roomGetReady : Copy.roomGoIn)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.9))
+                Spacer()
+                if left <= 3 {
+                    Text("\(number)")
+                        .font(.system(size: 44, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(Color.white)
+                        .contentTransition(.numericText(countsDown: true))
+                }
+            }
+            .frame(height: 52)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: number)
+            // Drains over the Watch.
+            Capsule()
+                .fill(Color.white.opacity(0.18))
+                .frame(height: 6)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.85))
+                        .frame(width: 300 * min(1, max(0, left / GuidedBreak.watchSeconds)), height: 6)
+                }
+        }
+        .padding(24)
+        .frame(width: 348)
+        .roomGlass(radius: 24)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Copy.roomWatchTitle(move.name))
     }
 }
 
@@ -282,90 +440,117 @@ private struct RingShape: View {
     }
 }
 
-/// A ring that fills as the hold is matched; the number is seconds left. It dims while the match is lost.
-struct HoldRing: View {
-    let fraction: Double
-    let label: Int
-    let matched: Bool
+/// The big count in the lower centre. A hold shows its seconds left, dim with "Match the guide"
+/// until the pose matches, then bright with a green ring filling and "Holding". Reps show how
+/// many are done, of the total, with a dot per rep around the ring.
+struct BigCount: View {
+    enum Value: Equatable {
+        case hold(left: Int, fraction: Double, counting: Bool)
+        case reps(done: Int, of: Int)
+    }
+
+    static let size: CGFloat = 184
+
+    let value: Value
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var dim: Double { contrast == .increased ? 0.7 : 0.45 }
 
     var body: some View {
         ZStack {
-            RingShape(fraction: fraction, color: matched ? Theme.green : Color.white.opacity(0.75))
-            Text("\(label)")
-                .font(.system(size: 26, weight: .semibold).monospacedDigit())
-                .foregroundStyle(Color.white)
+            Circle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
+            Circle().fill(Color.black.opacity(0.4))
+            switch value {
+            case .hold(let left, let fraction, let counting):
+                RingShape(fraction: fraction, track: .white.opacity(0.18),
+                          color: counting ? Theme.green : .white.opacity(dim), width: 10)
+                    .padding(6)
+                VStack(spacing: 0) {
+                    Text("\(left)")
+                        .font(.system(size: 80, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(Color.white.opacity(counting ? 1 : dim))
+                        .contentTransition(.numericText(countsDown: true))
+                    Text(counting ? Copy.roomCounting : Copy.roomNotCounting)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(counting ? Theme.accent : Color.white.opacity(contrast == .increased ? 0.9 : 0.75))
+                }
+                .offset(y: 6)
+            case .reps(let done, let of):
+                RepDots(done: done, of: of)
+                    .padding(6)
+                VStack(spacing: 0) {
+                    Text("\(done)")
+                        .font(.system(size: 80, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(Color.white)
+                        .contentTransition(.numericText())
+                    Text(Copy.roomOfTotal(of))
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.8))
+                }
+                .offset(y: 6)
+            }
         }
+        .frame(width: Self.size, height: Self.size)
+        .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+        .shadow(color: .black.opacity(0.3), radius: 20, y: 6)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: value)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Copy.roomHoldProgress)
-        .accessibilityValue(Copy.roomHoldValue(Int((fraction * 100).rounded())))
-        .accessibilitySortPriority(5)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityValue(accessibilityValue)
+        .accessibilityAddTraits(.updatesFrequently)
+    }
+
+    private var accessibilityLabel: String {
+        if case .reps = value { return Copy.roomReps }
+        return Copy.roomHoldProgress
+    }
+
+    private var accessibilityValue: String {
+        switch value {
+        case .hold(let left, _, let counting): Copy.roomHoldValue(left, counting: counting)
+        case .reps(let done, let of): Copy.roomRepsOf(done, of)
+        }
     }
 }
 
-/// Reps as dots around a circle; the number is reps left.
-struct RepRing: View {
+/// One dot per rep around the big count: done green, to come dim.
+private struct RepDots: View {
     let done: Int
     let of: Int
 
     var body: some View {
-        ZStack {
-            Canvas { ctx, size in
-                let r = min(size.width, size.height) / 2 - 6
-                let c = CGPoint(x: size.width / 2, y: size.height / 2)
-                for i in 0..<of {
-                    let a = -Double.pi / 2 + 2 * Double.pi * Double(i) / Double(of)
-                    let p = CGPoint(x: c.x + r * cos(a), y: c.y + r * sin(a))
-                    let rect = CGRect(x: p.x - 5.5, y: p.y - 5.5, width: 11, height: 11)
-                    ctx.fill(Path(ellipseIn: rect), with: .color(i < done ? Theme.green : .white.opacity(0.25)))
-                }
+        Canvas { ctx, size in
+            let r = min(size.width, size.height) / 2 - 8
+            let c = CGPoint(x: size.width / 2, y: size.height / 2)
+            for i in 0..<of {
+                let a = -Double.pi / 2 + 2 * Double.pi * Double(i) / Double(max(1, of))
+                let p = CGPoint(x: c.x + r * cos(a), y: c.y + r * sin(a))
+                ctx.fill(Path(ellipseIn: CGRect(x: p.x - 7, y: p.y - 7, width: 14, height: 14)),
+                         with: .color(i < done ? Theme.green : .white.opacity(0.25)))
             }
-            Text("\(max(0, of - done))")
-                .font(.system(size: 26, weight: .semibold).monospacedDigit())
-                .foregroundStyle(Color.white)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Copy.roomRepsOf(done, of))
-        .accessibilitySortPriority(5)
     }
 }
 
-/// The 3-2-1 before a move counts.
-struct CountdownRing: View {
-    let number: Int
-    let fraction: Double
-
-    var body: some View {
-        ZStack {
-            RingShape(fraction: 1 - fraction, color: Color.white.opacity(0.85))
-            Text("\(number)")
-                .font(.system(size: 30, weight: .semibold).monospacedDigit())
-                .foregroundStyle(Color.white)
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-/// The finished ring: full green with a tick, a brief spring pop.
-struct DoneRing: View {
+/// "Go" in the big count's place as a move starts counting, for 0.8 s, with a spring pop.
+struct GoBadge: View {
     let pop: Bool
     @State private var big = false
 
     var body: some View {
         ZStack {
-            Circle().fill(Theme.green.opacity(0.28))
-            RingShape(fraction: 1)
-            Image(systemName: "checkmark")
-                .font(.system(size: 26, weight: .bold))
+            Circle().fill(Theme.green)
+            Text(Copy.roomGo)
+                .font(.system(size: 64, weight: .heavy, design: .rounded))
                 .foregroundStyle(Color.white)
         }
-        .scaleEffect(pop && big ? 1.14 : 1)
+        .frame(width: BigCount.size, height: BigCount.size)
+        .shadow(color: .black.opacity(0.3), radius: 20, y: 6)
+        .scaleEffect(pop && !big ? 0.6 : 1)
         .onAppear {
             guard pop else { return }
-            withAnimation(.spring(duration: 0.3, bounce: 0.4)) { big = true }
-            Task {
-                try? await Task.sleep(for: .milliseconds(300))
-                withAnimation(.spring(duration: 0.3, bounce: 0.2)) { big = false }
-            }
+            withAnimation(.spring(duration: 0.35, bounce: 0.45)) { big = true }
         }
         .accessibilityHidden(true)
     }
