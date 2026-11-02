@@ -18,6 +18,18 @@ import Testing
         return fx
     }
 
+    /// Drifts until the Break suggestion (level 3) is up, dismissing any nudge on the way
+    /// (a dismissed nudge turns the next drift into a break suggestion).
+    private func reachBreakSuggestion(_ s: inout Session, maxTicks: Int = 40_000) {
+        for _ in 0..<maxTicks where s.shownLevel != 3 {
+            if s.shownLevel == 1 || s.shownLevel == 2 { _ = s.perform(.dismissNudge) }
+            run(&s, raw: 0.16, seconds: 1)
+        }
+        #expect(s.shownLevel == 3)
+    }
+
+    private func bucket(_ s: Session) -> String { s.config.clock.bucket(s.sim) }
+
     @Test func startsInConsentAndTicksNothing() {
         var s = Session(config: config(saved: false))
         #expect(s.mode == .consent)
@@ -123,25 +135,30 @@ import Testing
         _ = s.perform(.consent)
         run(&s, raw: 0.16, seconds: 110)
         _ = s.perform(.falseAlert)
-        #expect(s.perform(.startBreak) == [.event(EventSummary(bucket: "10:40", level: 3, action: .accepted)), .hidePrompts])
+        reachBreakSuggestion(&s)
+        let b = bucket(s)
+        #expect(s.perform(.startBreak) == [.event(EventSummary(bucket: b, level: 3, action: .accepted)), .hidePrompts])
         #expect(s.mode == .breaking && s.shownLevel == 4 && s.policy.level == 4)
         #expect(s.breakTracker != nil)
         let fx = s.perform(.endBreak(took: true))
-        #expect(fx == [.hidePrompts, .event(EventSummary(bucket: "10:40", level: 4, action: .confirmedByYou)), .toast("Nice. Back to it.")])
+        #expect(fx == [.hidePrompts, .event(EventSummary(bucket: b, level: 4, action: .confirmedByYou)), .toast("Nice. Back to it.")])
         #expect(s.stats.breaks == 1)
         #expect(s.mode == .monitoring && s.breakTracker == nil && s.shownLevel == 0)
         #expect(abs((s.detector?.trigger ?? 0) - 0.14) < 1e-12)
         #expect(s.detector?.d == 0)
 
         var k = Session(config: config(saved: true))
-        _ = k.perform(.consent); _ = k.perform(.startBreak)
-        #expect(k.perform(.endBreak(took: false)).contains(.event(EventSummary(bucket: "10:40", level: 4, action: .skipped))))
+        _ = k.perform(.consent)
+        reachBreakSuggestion(&k)
+        _ = k.perform(.startBreak)
+        #expect(k.perform(.endBreak(took: false)).contains(.event(EventSummary(bucket: bucket(k), level: 4, action: .skipped))))
         #expect(k.stats.breaks == 0)
     }
 
     @Test func breakSignalsWriteNotesAndEmitSignals() {
         var s = Session(config: config(saved: true, speed: 1))
         _ = s.perform(.consent)
+        reachBreakSuggestion(&s)
         _ = s.perform(.startBreak)
         var fx = s.tick(features: feat(0, shY: 0.5), dtReal: 0.1)
         #expect(fx == [.signal(.stood)])
@@ -157,9 +174,12 @@ import Testing
     @Test func laterAndDismissBreakCountStats() {
         var s = Session(config: config(saved: true))
         _ = s.perform(.consent)
-        #expect(s.perform(.later) == [.event(EventSummary(bucket: "10:40", level: 3, action: .snoozed))])
-        #expect(s.perform(.dismissBreak) == [.event(EventSummary(bucket: "10:40", level: 3, action: .dismissed))])
-        #expect(s.stats.snoozed == 1 && s.stats.dismissed == 1)
+        reachBreakSuggestion(&s)
+        #expect(s.perform(.later) == [.event(EventSummary(bucket: bucket(s), level: 3, action: .snoozed)), .hidePrompts])
+        reachBreakSuggestion(&s)
+        let dismissedBefore = s.stats.dismissed
+        #expect(s.perform(.dismissBreak) == [.event(EventSummary(bucket: bucket(s), level: 3, action: .dismissed)), .hidePrompts])
+        #expect(s.stats.snoozed == 1 && s.stats.dismissed == dismissedBefore + 1)
     }
 
     @Test func meetingModeHidesAndHoldsThenReleases() {
@@ -185,8 +205,45 @@ import Testing
         #expect(s.sim == sim)
         _ = s.perform(.togglePause)
         #expect(s.mode == .monitoring)
+        reachBreakSuggestion(&s)
         _ = s.perform(.startBreak); _ = s.perform(.togglePause); _ = s.perform(.togglePause)
         #expect(s.mode == .breaking)
+    }
+
+    @Test func promptActionsOnlyActOnTheirOwnVisiblePrompt() {
+        var s = Session(config: config(saved: true))
+        _ = s.perform(.consent)
+        // Nothing shown: every prompt action is a no-op.
+        for a in [SessionAction.dismissNudge, .falseAlert, .later, .dismissBreak, .startBreak] {
+            #expect(s.perform(a).isEmpty)
+        }
+        #expect(s.stats == TodayStats() && s.mode == .monitoring)
+        // A Break suggestion up, but paused: Start break must not resume the camera.
+        reachBreakSuggestion(&s)
+        _ = s.perform(.togglePause)
+        #expect(s.perform(.startBreak).isEmpty)
+        #expect(s.mode == .paused)
+        // Nudge actions don't act on a Break suggestion.
+        _ = s.perform(.togglePause)
+        #expect(s.perform(.dismissNudge).isEmpty && s.perform(.falseAlert).isEmpty)
+    }
+
+    @Test func idleKeepsTheRealClockTrueAndHoldsTheLadder() {
+        var c = config(saved: true)
+        c.clock = SimClock(demo: false)
+        var s = Session(config: c)
+        _ = s.perform(.consent)
+        run(&s, raw: 0.16, seconds: 110)
+        #expect(s.shownLevel == 1)
+        let sim = s.sim, shown = s.policy.shownAt
+        s.idle(seconds: 1800)   // a 30-minute pause
+        #expect(s.sim == sim + 1800)
+        #expect(s.policy.shownAt == shown + 1800)
+        // Demo mode: its clock is the sim clock, so idle time doesn't count.
+        var d = Session(config: config(saved: true))
+        _ = d.perform(.consent)
+        d.idle(seconds: 1800)
+        #expect(d.sim == 0)
     }
 
     @Test func recalibrateAndResetDetector() {

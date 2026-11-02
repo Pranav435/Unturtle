@@ -36,6 +36,8 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
     private var snapshot = Snapshot()
     private var previewSlot: CVPixelBuffer?
     private var previewWanted = false
+    /// False once stop() is called, so frames already queued on the capture queue are dropped.
+    private var running = false
     private var lastAnalysed: Double = -.infinity
     private var msCount = 0
     /// At most 15 analysed frames per second.
@@ -46,11 +48,15 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
         source.onFrame = { [unowned self] buffer, _ in self.handle(buffer) }
     }
 
-    func start() { source.start() }
+    func start() {
+        lock.withLock { running = true }
+        source.start()
+    }
 
     func stop() {
         source.stop()
         lock.withLock {
+            running = false
             previewSlot = nil
             snapshot.landmarks = nil
             snapshot.at = -.infinity
@@ -76,6 +82,7 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
     }
 
     private func handle(_ buffer: CVPixelBuffer) {
+        guard lock.withLock({ running }) else { return }
         let now = CACurrentMediaTime()
         guard now - lastAnalysed >= minInterval else { return }
         lastAnalysed = now
@@ -84,6 +91,7 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
         let ms = (CACurrentMediaTime() - t0) * 1000
         let aspect = Double(CVPixelBufferGetWidth(buffer)) / Double(max(1, CVPixelBufferGetHeight(buffer)))
         lock.withLock {
+            guard running else { return }
             snapshot.landmarks = landmarks
             snapshot.at = now
             snapshot.framesRead += 1

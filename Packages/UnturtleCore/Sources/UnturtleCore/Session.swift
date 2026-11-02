@@ -198,11 +198,13 @@ public struct Session: Sendable {
             guard mode == .calibrating || mode == .monitoring || mode == .breaking || mode == .paused else { return [] }
             fx += beginCalibration()
         case .dismissNudge:
+            guard promptShown(1, 2) else { return [] }
             policy.respond(.dismissNudge, now: sim)
             stats.dismissed += 1
             fx.append(event(shownLevel, .dismissed))
             fx += render(0)
         case .falseAlert:
+            guard promptShown(1, 2) else { return [] }
             detector?.markFalseAlert()
             policy.respond(.falseAlert, now: sim)
             stats.wrong += 1
@@ -210,17 +212,19 @@ public struct Session: Sendable {
             fx += render(0)
             fx += persistEffect()
         case .later:
+            guard promptShown(3) else { return [] }
             policy.respond(.later, now: sim)
             stats.snoozed += 1
             fx.append(event(3, .snoozed))
             fx += render(0)
         case .dismissBreak:
+            guard promptShown(3) else { return [] }
             policy.respond(.dismissBreak, now: sim)
             stats.dismissed += 1
             fx.append(event(3, .dismissed))
             fx += render(0)
         case .startBreak:
-            guard detector != nil else { return [] }
+            guard promptShown(3), detector != nil else { return [] }
             policy.respond(.startBreak, now: sim)
             fx.append(event(3, .accepted))
             fx.append(.hidePrompts)
@@ -267,6 +271,22 @@ public struct Session: Sendable {
             }
         }
         return fx
+    }
+
+    /// Real time that passed without a live tick (paused, consent, off, screen lock, sleep).
+    /// Real mode only: the clock keeps up with the wall clock so labels and buckets stay true,
+    /// cooldowns and snoozes run out in real time, and the ladder's own timers are held.
+    /// Demo mode ignores it (its clock is the sim clock).
+    public mutating func idle(seconds: Double) {
+        guard !config.clock.demo, seconds > 0 else { return }
+        sim += seconds
+        policy.hold(seconds)
+    }
+
+    /// A prompt button only acts while monitoring and while its own prompt is up,
+    /// so a stale click (paused, mid-fade, double-click) changes nothing.
+    private func promptShown(_ levels: Int...) -> Bool {
+        mode == .monitoring && levels.contains(shownLevel)
     }
 
     /// The label for a sim time (log lines, "Why" text).

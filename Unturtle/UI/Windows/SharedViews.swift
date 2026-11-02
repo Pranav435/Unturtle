@@ -67,11 +67,12 @@ struct SharedTurtleGlyph: View {
 struct SharedStatusPill: View {
     let model: AppModel
 
+    private var held: Bool { model.held || model.mode == .paused }
     private var dot: Color {
-        model.held ? Color(red: 0.79, green: 0.60, blue: 0.18) : model.isLive ? Theme.shell : Theme.muted
+        held ? Color(red: 0.79, green: 0.60, blue: 0.18) : model.isLive ? Theme.shell : Theme.muted
     }
-    private var fill: Color { model.held ? Color(red: 0.79, green: 0.60, blue: 0.18).opacity(0.22) : model.isLive ? Theme.green.opacity(0.16) : Theme.paper2 }
-    private var text: Color { model.held ? Theme.ink : model.isLive ? Theme.accent : Theme.ink }
+    private var fill: Color { held ? Color(red: 0.79, green: 0.60, blue: 0.18).opacity(0.22) : model.isLive ? Theme.green.opacity(0.16) : Theme.paper2 }
+    private var text: Color { held ? Theme.ink : model.isLive ? Theme.accent : Theme.ink }
 
     var body: some View {
         HStack(spacing: Theme.s) {
@@ -94,7 +95,7 @@ struct SharedStateChip: View {
         if model.mode == .calibrating { return (Theme.paper2, Theme.muted) }
         switch model.detectorState {
         case .ok: return (Theme.green.opacity(0.16), Theme.accent)
-        case .drift: return (Theme.coral.opacity(0.2), Theme.coralInk)
+        case .drift: return (Theme.coral.opacity(0.06), Theme.coralInk)
         case .unsure, .away: return (Theme.paper2, Theme.ink)
         case nil: return (Theme.paper2, Theme.muted)
         }
@@ -203,6 +204,7 @@ struct SharedPromptSection: View {
 /// Secondary button: soft fill, optional selected state (Meeting mode).
 struct SharedControlStyle: ButtonStyle {
     var selected = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
@@ -213,8 +215,8 @@ struct SharedControlStyle: ButtonStyle {
             .frame(minHeight: 28)
             .background(selected ? Theme.green : Theme.paper2, in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
             .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.4)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? 0.97 : 1))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
             .contentShape(RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
     }
 }

@@ -66,7 +66,7 @@ struct TodayWindow: View {
         .onExitCommand { dismissWindow(id: "today") }
         .background {
             Button("") { dismissWindow(id: "today") }
-                .keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
+                .keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true).focusable(false)
         }
     }
 }

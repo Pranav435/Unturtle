@@ -9,6 +9,7 @@
 | T+7 | 14:49 | Phase 1 done: 12 decisions locked (11 answered, 1 defaulted) |
 | T+14 | 14:56 | Phase 2 done: glossary, 3 ADRs, Core interface stubs (Session as the deep module), spike decision (gates 0.4 / 0.3, single-ear fallback) |
 | T+38 | 15:20 | Phase 3 done: Core 66 tests green, app builds, autopilot exits 0 with all 15 MARKs on the real Core + Vision |
+| T+85 | 16:07 | Phase 5 gate green: 69 Core tests, autopilot pass (INFERENCE_MS_AVG 5.83), network grep empty, Release entitlements = app-sandbox + device.camera only |
 | T+73 | 15:55 | Phase 4 done: all surfaces built and integrated; autopilot pass with evidence lines; light mode + edge glow checked by the architect; hotkey changed to ⌃⇧U at the user's request |
 
 ## Agents
@@ -22,6 +23,12 @@
 | 5 | core-tdd | Sonnet (general-purpose, `mattpocock-skills:tdd`) | `Packages/UnturtleCore/**`, `tools/js`, `tools/gen-golden.mjs`, 4 golden fixtures | Done: 66 tests in 9 suites incl. 4 JS parity, re-run green by the architect. No public API changes |
 | 6 | panels | Sonnet (general-purpose, `emil-design-eng`, `unslop-ui`, `ui-sound-design`) | `UI/Panels/**`, `System/Chime.swift` | Done: Nudge (L1/L2 coral outline), Break suggestion with Why, Break panel with signal ticks and Enter default, toast, edge glow, chime rendered once into an `AVAudioPCMBuffer`. Build + autopilot pass, looked at each panel (dark). Found the toast zero-size bug in the host, which the architect fixed with a deferred re-fit |
 | 7 | windows | Sonnet (general-purpose, `emil-design-eng`, `unslop-ui`, `dataviz`) | `UI/MenuBar/**`, `UI/Windows/**` | Done: menu bar label + popover, main window with Inside column, consent, calibration, Today, Settings. Build + autopilot pass. Looked at main/consent/calibration/Today captures (dark mode). Popover and light mode not seen. Ghost-line fix applied from the architect's forced-preview capture |
+| 8 | a11y-audit | Sonnet (general-purpose, `accessibility`) | Read-only VoiceOver/keyboard/contrast audit | Done: 15 findings. Fix now: 1, 2, 3, 4, 5, 7, 9. Listed: 6, 8, 10, 15. Not issues: 12, 13 |
+| 9 | event-channel-audit | Sonnet (general-purpose, `game-feel` event×channel only) | Read-only: every event reaches sighted/VO/keyboard users, never louder than the ladder | Done: nothing louder than the ladder. Architect fixed 2 (break-start announce + fresh panel for focus), 4 (toast under a leaving break panel), 5 (Skip / Not slouching now spoken), 11 (meeting/pause spoken). JS-faithful 3, 8, 9 and spec-defined 1, 6, 7 listed |
+| 10 | correctness-review | Sonnet (general-purpose, `code-review medium`; its nested `/code-review` reviewed only the 4d0edee commit, so it reviewed the range by hand) | Read-only diff review since `4d0edee` | Done: 9 findings, no crashes or races. Architect fixed 1 (prompt actions guarded on mode + shown level; Start break while paused no longer resumes the camera), 2 (real-mode clock keeps up with the wall clock through pause/consent/lock/sleep via `Session.idle`, ladder timers held), 4 (in-flight frames dropped after stop), 5 (demo recalibrate after a break). 3 was already fixed. 6–9 listed in Known issues |
+| 11 | spec-review | Sonnet (general-purpose, `mattpocock-skills:code-review`) | Read-only spec + standards review since `4d0edee` vs prompt.md + DECISIONS.md | Done: no high findings, no guardrail breaks. Fixed: 1, 2, 3, 5 (fixer) and 4 (architect). 7 recorded as a setting in DECISIONS. 6 and the Standards judgement calls left as is |
+| 12 | fixer | Sonnet (general-purpose) | Apply 10 confirmed view-level fixes (contrast, Reduce Motion, Esc, labels) | Done: all 10. Drift-chip tint 0.06 (not 0.10) to reach 4.5:1 on paper. Build passed |
+| 13 | ship | Sonnet (general-purpose, `mattpocock-skills:wizard`, `mattpocock-skills:writing-for-agents`) | README, `scripts/first-run-wizard.sh`, `CLAUDE.md`, then Release build + `dist/Unturtle.zip` after the gate | Running |
 ## Cuts
 
 None. Every item on the cut list (extras, launch at login, edge glow, dark variants, sparkline, skeleton) shipped. Automatic meeting mode from the mic was not chosen in the grill (decision 6), so it isn't a cut.

@@ -51,6 +51,9 @@ public struct DemoDirector: Sendable {
         case .calibrating:
             guard entered else { return nil }
             leanLabelSent = false
+            // A recalibration starts the story over: lean loop next, not the post-break seated loop.
+            hadBreak = false
+            restarted = false
             return DemoCue(seek: Self.calibrationStart, loop: nil, label: "stock clip (Pexels 7279471) used as the camera feed")
         case .breaking:
             if entered {

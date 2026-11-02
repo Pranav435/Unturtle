@@ -133,7 +133,7 @@ final class AppModel {
     @ObservationIgnored private var history: HistoryStore
     @ObservationIgnored let pipeline: CapturePipeline
     @ObservationIgnored private let video: VideoFileFrameSource?
-    @ObservationIgnored private var director = DemoDirector()
+    @ObservationIgnored private var director = DemoDirectorState()
     @ObservationIgnored private(set) lazy var panels = PanelController(model: self)
     @ObservationIgnored private let chime = Chime()
     @ObservationIgnored private var timer: Timer?
@@ -250,16 +250,38 @@ final class AppModel {
     func respond(_ response: Response) {
         switch response {
         case .dismissNudge: perform(.dismissNudge)
-        case .notSlouching: perform(.falseAlert)
+        case .notSlouching:
+            perform(.falseAlert)
+            announceLastLog() // "Marked as wrong → alert line raised 2 points, on this Mac only."
         case .later: perform(.later)
         case .dismissBreak: perform(.dismissBreak)
         }
     }
 
-    func startBreak() { perform(.startBreak) }
-    func endBreak(took: Bool) { perform(.endBreak(took: took)) }
-    func toggleMeeting() { perform(.toggleMeeting) }
-    func togglePause() { perform(.togglePause) }
+    func startBreak() {
+        perform(.startBreak)
+        if mode == .breaking { announce(Copy.breakingTitle, priority: .medium) }
+    }
+
+    func endBreak(took: Bool) {
+        perform(.endBreak(took: took))
+        if !took { announceLastLog() } // "Break skipped. Quiet for 10 min."
+    }
+
+    func toggleMeeting() {
+        perform(.toggleMeeting)
+        announce(statusText, priority: .medium)
+    }
+
+    func togglePause() {
+        perform(.togglePause)
+        announce(statusText, priority: .medium)
+    }
+
+    /// Speaks the Policy log line a response just wrote, so a choice is never silent to VoiceOver.
+    private func announceLastLog() {
+        if let text = session.policy.log.last?.text { announce(text, priority: .medium) }
+    }
 
     func recalibrate() {
         if mode == .consent || mode == .off { openConsent(); return }
@@ -315,19 +337,28 @@ final class AppModel {
 
     private func tick() {
         let now = CACurrentMediaTime()
-        let dtReal = min(0.1, now - lastTick)
+        let gap = max(0, now - lastTick)
         lastTick = now
         syncCapture()
-        if suspended { return }
+        // Time with no live tick (paused, consent, off, lock, sleep) still passes on the real clock.
+        if suspended || !isLive {
+            session.idle(seconds: gap)
+            sync()
+            autopilotRunner?.tick()
+            return
+        }
+        let dtReal = min(0.1, gap)
+        if gap > dtReal { session.idle(seconds: gap - dtReal) }
 
         let snap = pipeline.latest()
         let fresh = now - snap.at <= 1.0
         let f = fresh ? FeatureExtractor.features(snap.landmarks, gates: session.config.gates) : nil
         apply(session.tick(features: f, dtReal: dtReal), syncing: false)
 
-        if let video, let cue = director.update(mode: session.mode, detectorState: session.detector?.state,
+        if let video, let cue = director.director.update(mode: session.mode, detectorState: session.detector?.state,
                                                  clipTime: video.currentTime, dtReal: dtReal) {
             video.apply(cue)
+            director.lastLabel = cue.label
             cameraLabel = cue.label
         }
         if now - lastSpark > 0.08, isLive {
@@ -395,7 +426,13 @@ final class AppModel {
         if session.policy.log.count != log.count { log = session.policy.log }
         set(\.stats, session.stats)
         set(\.clockLabel, session.label(session.sim))
-        if !demo { set(\.cameraLabel, isLive ? "webcam" : mode == .paused ? "paused · camera not read" : "camera off") }
+        if mode == .paused {
+            set(\.cameraLabel, "paused · camera not read")
+        } else if !demo {
+            set(\.cameraLabel, isLive ? "webcam" : "camera off")
+        } else if oldMode == .paused, let label = director.lastLabel {
+            set(\.cameraLabel, label)
+        }
         if mode != oldMode { modeChanged(from: oldMode) }
         syncEdgeGlow()
     }
@@ -427,7 +464,6 @@ final class AppModel {
     private func systemResume() {
         guard suspended else { return }
         suspended = false
-        lastTick = CACurrentMediaTime()
         if session.detector != nil { perform(.resetDetector) }
         syncCapture()
     }
@@ -440,6 +476,12 @@ final class AppModel {
         guard !text.isEmpty else { return }
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
                              userInfo: [.announcement: text, .priority: priority.rawValue])
+    }
+
+    /// The Demo director plus the last clip label it set, restored after a pause.
+    struct DemoDirectorState {
+        var director = DemoDirector()
+        var lastLabel: String?
     }
 
     // MARK: Autopilot hooks

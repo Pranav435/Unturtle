@@ -63,7 +63,7 @@ struct BreakingPanel: View {
     private func signalRow(_ text: String, done: Bool) -> some View {
         HStack(spacing: 10) {
             Circle()
-                .strokeBorder(done ? Theme.green : Theme.line, lineWidth: 2)
+                .strokeBorder(done ? Theme.green : Theme.muted, lineWidth: 2)
                 .background(Circle().fill(done ? Theme.green : .clear))
                 .frame(width: 18, height: 18)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: done)

@@ -3,6 +3,7 @@ import SwiftUI
 /// Left: status and controls. Right: Inside Unturtle (decision 4).
 struct MainWindow: View {
     let model: AppModel
+    @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
         HStack(spacing: 0) {
@@ -14,6 +15,11 @@ struct MainWindow: View {
         }
         .frame(minWidth: 900, minHeight: 640)
         .background(Theme.paper)
+        .onExitCommand { dismissWindow(id: "main") }
+        .background {
+            Button("") { dismissWindow(id: "main") }
+                .keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true).focusable(false)
+        }
     }
 
     private var leftColumn: some View {

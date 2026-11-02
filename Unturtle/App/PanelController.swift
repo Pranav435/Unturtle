@@ -51,6 +51,8 @@ final class PanelController {
     private var toastText = ToastText()
     private var toastTimer: Timer?
     private var edges: [FloatingPanel] = []
+    /// Panels fading out; they no longer count as visible for stacking.
+    private var leaving = Set<ObjectIdentifier>()
 
     init(model: AppModel) { self.model = model }
 
@@ -73,7 +75,9 @@ final class PanelController {
 
     func showBreak() {
         hidePrompts()
-        if breaking == nil { breaking = FloatingPanel(content: BreakingPanel(model: model), allowsKey: true) }
+        // A fresh panel per break, so its onAppear (VoiceOver focus on the title) runs every time.
+        breaking?.orderOut(nil)
+        breaking = FloatingPanel(content: BreakingPanel(model: model), allowsKey: true)
         present(breaking!, key: true)
     }
 
@@ -90,10 +94,15 @@ final class PanelController {
     func toast(_ text: String) {
         toastText.text = text
         if toastPanel == nil { toastPanel = FloatingPanel(content: ToastPanel(toast: toastText)) }
-        let below = [breaking, card, nudge].compactMap { $0 }.first { $0.isVisible }
-        present(toastPanel!, below: below)
-        relayout()
         toastTimer?.invalidate()
+        // Next turn: a toast that ends a break must not hang under the Break panel that is leaving.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let toastPanel = self.toastPanel else { return }
+            let below = [self.breaking, self.card, self.nudge].compactMap { $0 }
+                .first { $0.isVisible && !self.leaving.contains(ObjectIdentifier($0)) }
+            self.present(toastPanel, below: below)
+            self.relayout()
+        }
         toastTimer = Timer.scheduledTimer(withTimeInterval: 2.6, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.dismiss(self?.toastPanel) }
         }
@@ -125,12 +134,13 @@ final class PanelController {
 
     private func present(_ panel: FloatingPanel, key: Bool = false, below other: NSWindow? = nil) {
         guard let screen = Self.activeScreen else { return }
+        let wasLeaving = leaving.remove(ObjectIdentifier(panel)) != nil
         let vf = screen.visibleFrame
         var top = vf.maxY - Theme.panelInset
         if let other, other.isVisible { top = other.frame.minY - Theme.m }
         panel.topRight = NSPoint(x: vf.maxX - Theme.panelInset, y: top)
         panel.fit()
-        let wasVisible = panel.isVisible && panel.alphaValue > 0
+        let wasVisible = panel.isVisible && panel.alphaValue > 0 && !wasLeaving
         let target = panel.frame
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if !wasVisible {
@@ -151,11 +161,16 @@ final class PanelController {
 
     private func dismiss(_ panel: FloatingPanel?) {
         guard let panel, panel.isVisible else { return }
+        leaving.insert(ObjectIdentifier(panel))
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.15
             panel.animator().alphaValue = 0
         } completionHandler: {
-            MainActor.assumeIsolated { if panel.alphaValue == 0 { panel.orderOut(nil) } }
+            MainActor.assumeIsolated {
+                guard self.leaving.contains(ObjectIdentifier(panel)) else { return }
+                self.leaving.remove(ObjectIdentifier(panel))
+                panel.orderOut(nil)
+            }
         }
     }
 

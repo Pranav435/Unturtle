@@ -50,4 +50,16 @@ import Testing
         #expect(c?.loop == 0.3...9.0)
         #expect(c?.seek == 0.3)
     }
+
+    @Test func recalibratingAfterABreakStartsTheStoryOver() {
+        var d = DemoDirector()
+        _ = d.update(mode: .calibrating, detectorState: nil, clipTime: 0, dtReal: 0.1)
+        _ = d.update(mode: .monitoring, detectorState: .ok, clipTime: 5, dtReal: 0.1)
+        _ = d.update(mode: .breaking, detectorState: .ok, clipTime: 15, dtReal: 0.1)
+        _ = d.update(mode: .monitoring, detectorState: .ok, clipTime: 19, dtReal: 0.1)
+        let cal = d.update(mode: .calibrating, detectorState: nil, clipTime: 3, dtReal: 0.1)
+        #expect(cal?.seek == DemoDirector.calibrationStart && cal?.loop == nil)
+        let mon = d.update(mode: .monitoring, detectorState: .ok, clipTime: 5, dtReal: 0.1)
+        #expect(mon?.loop == DemoDirector.leanLoop)
+    }
 }

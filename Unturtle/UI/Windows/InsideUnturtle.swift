@@ -19,7 +19,10 @@ struct InsideCameraOverlay: View {
                 .allowsHitTesting(false)
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.cameraLabel)
-                if model.demo { Text(Copy.stockClip) }
+                if model.demo {
+                    if !model.cameraLabel.contains("Pexels") { Text(Copy.stockClip) }
+                    Text(model.timingLabel)
+                }
             }
             .font(Theme.mono(10.5, .medium))
             .foregroundStyle(.white)
@@ -29,8 +32,14 @@ struct InsideCameraOverlay: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Camera preview")
+        .accessibilityLabel(cameraAccessibilityLabel)
         .accessibilityValue(sharedDriftDescription(model))
+    }
+
+    private var cameraAccessibilityLabel: String {
+        var parts = ["Camera preview", model.cameraLabel]
+        if model.demo && !model.cameraLabel.contains("Pexels") { parts.append(Copy.stockClip) }
+        return parts.joined(separator: ", ")
     }
 
     private func draw(_ ctx: inout GraphicsContext, _ size: CGSize) {
@@ -78,6 +87,7 @@ struct InsideCameraOverlay: View {
 /// Drift over the last 240 samples (main.js drawSpark): y −10%…+40%, alert and all-clear lines.
 struct InsideSparkline: View {
     let model: AppModel
+    @Environment(\.colorScheme) private var scheme
     private let lo = -0.1, hi = 0.4
 
     var body: some View {
@@ -88,8 +98,8 @@ struct InsideSparkline: View {
                 var p = Path(); p.move(to: CGPoint(x: 0, y: y(v))); p.addLine(to: CGPoint(x: W, y: y(v)))
                 ctx.stroke(p, with: .color(c), style: StrokeStyle(lineWidth: 2, dash: [6, 5]))
             }
-            hline(model.alertLine, Theme.coral)
-            hline(0.06, Theme.skin)
+            hline(model.alertLine, Theme.coralInk)
+            hline(0.06, scheme == .dark ? Theme.skin : Theme.shell)
             let h = model.sparkline
             guard h.count >= 2 else { return }
             var path = Path()
@@ -112,6 +122,7 @@ struct InsideSparkline: View {
 /// The right column: what Unturtle is thinking (decision 4).
 struct InsideUnturtleColumn: View {
     let model: AppModel
+    @Environment(\.colorScheme) private var scheme
 
     private var alertPct: String { "−\(Int((model.alertLine * 100).rounded()))%" }
 
@@ -127,8 +138,8 @@ struct InsideUnturtleColumn: View {
                     SharedDriftReadout(model: model, size: 32)
                     InsideSparkline(model: model).frame(height: 84)
                     HStack(spacing: Theme.l) {
-                        legendLine("alert line \(alertPct)", Theme.coral)
-                        legendLine("all-clear −6%", Theme.skin)
+                        legendLine("alert line \(alertPct)", Theme.coralInk)
+                        legendLine("all-clear −6%", scheme == .dark ? Theme.skin : Theme.shell)
                         Spacer(minLength: 0)
                         Text("confidence \(model.confidence.formatted(.number.precision(.fractionLength(2))))")
                     }
@@ -200,7 +211,7 @@ struct InsideUnturtleColumn: View {
     private func ladderCell(_ l: Int) -> some View {
         let on = model.level == l
         let calm = l == 0 || l == 4
-        let fill: Color = on ? (calm ? Theme.green : Theme.coral) : Theme.paper2
+        let fill: Color = on ? (calm ? Theme.green : Theme.coralInk) : Theme.paper2
         return VStack(alignment: .leading, spacing: 2) {
             Text("\(l)").font(Theme.mono(16, .bold))
             Text(Copy.ladder[l]).font(Theme.medium(11.5)).lineLimit(2).fixedSize(horizontal: false, vertical: true)

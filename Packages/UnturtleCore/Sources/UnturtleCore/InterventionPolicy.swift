@@ -113,6 +113,11 @@ public struct InterventionPolicy: Sendable {
         return lv
     }
 
+    /// Holds the ladder's timers for `seconds` of real time that passed without a tick.
+    public mutating func hold(_ seconds: Double) {
+        shownAt += seconds
+    }
+
     public mutating func respond(_ response: PolicyResponse, now: Double) {
         let min = Self.minute
         let lv = level

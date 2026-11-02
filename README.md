@@ -1,0 +1,93 @@
+# Unturtle for macOS
+
+Team Unturtled's native Mac build for the INDUX 5.0 finale. Menu bar item plus Dock app, Swift 6, SwiftUI and AppKit.
+
+## What it is
+
+Unturtle watches, through the webcam and on this Mac only, whether your head has drifted toward the screen compared with your own comfortable posture. If it has, it answers with a short ladder of gentle prompts that ends in a movement break you confirm yourself. It never locks, dims or blurs the screen. It is a work-habit aid, not a medical device: there is no posture score, and it makes no claim about health outcomes.
+
+## Requirements
+
+- macOS 14 Sonoma or later (tested on macOS 27.2)
+- Apple silicon (tested on a MacBook Air M4)
+- Xcode 27.2 and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`)
+
+## Build, test, run
+
+```sh
+./scripts/build.sh            # Debug  -> build/Build/Products/Debug/Unturtle.app
+./scripts/build.sh Release    # Release -> build/Build/Products/Release/Unturtle.app
+```
+
+The script builds from a mirror in `$TMPDIR` and copies the `.app` back. Reason: inside `~/Documents` (iCloud-managed), `xcodebuild` blocked forever in `NSFileCoordinator` before reading the project (diagnosed in `BUILD_LOG.md`, Notes). Set `UNTURTLE_BUILD_IN_PLACE=1` to build in place.
+
+```sh
+cd Packages/UnturtleCore && swift test     # 66 tests, including 4 JS parity tests
+
+open build/Build/Products/Debug/Unturtle.app    # real camera
+```
+
+Use `open`, not the binary. Launching the binary from a terminal makes macOS attribute the camera request to the terminal.
+
+**Demo mode** replaces the camera with a labelled stock clip and a faster clock:
+
+```sh
+build/Build/Products/Debug/Unturtle.app/Contents/MacOS/Unturtle -demo 1 -speed 30 -calSpeed 4
+```
+
+The window says "stock clip (Pexels 7279471) used as the camera feed" and shows the demo timing. Add `-autopilot 1` and the app drives itself through the whole story, prints `MARK` lines, `INFERENCE_MS_AVG` and `AUTOPILOT pass`, and exits 0 (pass) or 1 (fail). Run the autopilot hands-off: the Break panel takes key focus by design, so a stray Return confirms the break early.
+
+`./scripts/first-run-wizard.sh` walks a person through the checks only a human can do (camera grant, webcam smoke test, VoiceOver, lock/unlock).
+
+## Permissions
+
+- The Consent window explains what Unturtle does before the macOS camera prompt appears.
+- "Not now" leaves the app usable with the camera off.
+- Reset the grant: `tccutil reset Camera com.unturtled.Unturtle`. Or change it in System Settings → Privacy & Security → Camera.
+
+## Keyboard
+
+**⌃⇧U** acts on the current prompt: Dismiss at levels 1–2, Start break at level 3, "I took a break" at level 4. With no prompt it opens the main window. (Not ⌃⌥, which is the VoiceOver modifier.) The "Current prompt" section in the menu bar popover and the main window mirrors every panel button, so everything is reachable without the floating panels.
+
+## Privacy
+
+- App Sandbox with exactly two entitlements, `app-sandbox` and `device.camera`. Check:
+  `codesign -d --entitlements - --xml build/Build/Products/Debug/Unturtle.app | plutil -p -`
+- No networking code. Check:
+  `grep -rEn "URLSession|import Network|NWConnection|CFNetwork|CFSocket" Unturtle Packages/UnturtleCore/Sources` prints nothing. Without the network entitlement, macOS itself blocks outgoing connections.
+- The only file Unturtle writes is `~/Library/Containers/com.unturtled.Unturtle/Data/Library/Application Support/Unturtle/events.json`, while Keep history is on. "Delete my history" removes it. Settings and your baseline numbers live in UserDefaults.
+- Frames never leave the capture queue. Only a small `Landmarks` value (joint positions) reaches the rest of the app. The camera preview is kept in a single slot, filled only while the main window is visible, and overwritten by the next frame.
+
+## Measured inference
+
+Measured on this MacBook Air M4: INFERENCE_PLACEHOLDER ms per frame (Vision body pose, in-app average from the autopilot run; the Inside panel shows the same rolling figure).
+
+## Honesty notes
+
+- The demo runs the real app and the real pose model, but the webcam feed is a Pexels stock clip (7279471), labelled on screen along with the demo clock (30× by default).
+- Pose detection is Apple Vision on the Mac. The browser prototype used MediaPipe in Chrome; the two are different models and their timings are not comparable.
+- The 69% figure (software professionals in Chennai) counts any work-related musculoskeletal disorder, not neck or back pain alone. Neck was the most affected region. It is an association, not proof that posture causes pain.
+- On-device processing and personal calibration already exist in other apps. What we claim as new is reminders that adapt to how you respond, plus a break you confirm, with no lock.
+- Windows is untested. Every figure here comes from one MacBook Air M4.
+- See `../SOURCES.md` for the claims we make and the ones we avoid.
+
+## Not in this build
+
+Nothing from the cut list was cut. Not included, by choice or constraint:
+
+- Automatic meeting mode from the microphone. Not chosen in the planning round; meeting mode is a manual toggle.
+- Windows or any non-Mac build (untested).
+- Notarisation. The app is signed with an Apple Development certificate (team `UKGCS25ZFJ`); there is no Developer ID on this Mac, so Gatekeeper will warn on other machines.
+- History CSV export (would need a new entitlement, see `docs/adr/0003-sandbox-no-network.md`).
+
+## Known issues
+
+KNOWN_ISSUES_PLACEHOLDER
+
+## Docs
+
+`DECISIONS.md` (scope), `GLOSSARY.md` (terms), `docs/adr/` (why Vision, why rule-based, why no network), `BUILD_LOG.md` (how it was built, agents, deviations).
+
+## Team
+
+Team Unturtled: Pranav Bhaven Savla (Team Lead), Nivedita Pallai, Akepati Gunavathi.

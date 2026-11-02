@@ -37,7 +37,7 @@ struct SettingsWindow: View {
         .onExitCommand { dismissWindow(id: "settings") }
         .background {
             Button("") { dismissWindow(id: "settings") }
-                .keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
+                .keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true).focusable(false)
         }
     }
 }
