@@ -4,17 +4,17 @@ import SwiftUI
 @main
 struct UnturtleApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @State private var model = AppModel()
+    private var model: AppModel { delegate.model }
 
     var body: some Scene {
         Window("Unturtle", id: "main") {
             MainWindow(model: model)
-                .windowBridge(model, delegate: delegate)
+                .windowBridge(model)
         }
         .defaultSize(width: 720, height: 560)
 
         Window(Copy.consentTitle, id: "consent") {
-            ConsentWindow(model: model).windowBridge(model, delegate: delegate)
+            ConsentWindow(model: model).windowBridge(model)
         }
         .windowResizability(.contentSize)
         .defaultPosition(.center)
@@ -28,50 +28,49 @@ struct UnturtleApp: App {
         Settings {
             SettingsView(model: model)
         }
-
-        MenuBarExtra {
-            MenuBarContent(model: model).windowBridge(model, delegate: delegate)
-        } label: {
-            MenuBarLabel(model: model)
-        }
-        .menuBarExtraStyle(.window)
     }
 }
 
+/// Owns the model and the menu bar item, so the item is there from launch whether or not a window opens.
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    weak var model: AppModel?
+    let model = AppModel()
+    private var menuBar: MenuBarController?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        menuBar = MenuBarController(model: model)
+    }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag { model?.openMain() }
+        if !flag { model.openMain() }
         return true
     }
 
-    func applicationWillTerminate(_ notification: Notification) { model?.pipeline.stop() }
+    func applicationWillTerminate(_ notification: Notification) { model.pipeline.stop() }
 }
 
 private struct WindowBridge: ViewModifier {
     let model: AppModel
-    let delegate: AppDelegate
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.openSettings) private var openSettings
 
     func body(content: Content) -> some View {
         content.onAppear {
             guard model.openWindow == nil else { return }
-            let open = openWindow, dismiss = dismissWindow
+            let open = openWindow, dismiss = dismissWindow, settings = openSettings
             model.openWindow = { id in
                 switch id {
-                // The Settings scene has no window id; the app's Settings command opens it.
-                case "settings": NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+                // The Settings scene has no window id. The menu bar popover is AppKit-hosted, so it
+                // can't use SettingsLink; it comes here for the scene's openSettings action.
+                case "settings": settings()
                 // The Today window is gone; the dashboard is the main window.
                 case "today": open(id: "main")
                 default: open(id: id)
                 }
             }
             model.dismissWindow = { dismiss(id: $0) }
-            delegate.model = model
             model.start()
         }
     }
@@ -79,7 +78,7 @@ private struct WindowBridge: ViewModifier {
 
 extension View {
     /// Hands the scene's window actions to the model and starts it, once.
-    func windowBridge(_ model: AppModel, delegate: AppDelegate) -> some View {
-        modifier(WindowBridge(model: model, delegate: delegate))
+    func windowBridge(_ model: AppModel) -> some View {
+        modifier(WindowBridge(model: model))
     }
 }

@@ -200,6 +200,7 @@ Settled in the Phase 5 grill (Tue 3 Nov 2026), asked as multiple-choice question
 | 78 | Endurance | **Can be turned off** | "Invite me before my usual slouch", on by default. Endurance keeps learning either way. | answered |
 | 79 | Settings layout | **Prompts, plus a new Breaks tab** | Prompts: How often, Customize, the Endurance toggle, then the existing holds and Lines. Breaks: the sit limit (moved from General), break length, hold length, Seated moves only, the move list. | answered |
 | 80 | Hold length | **Shorter, Standard, Longer** | Holds ×0.7 / ×1 / ×1.5, in whole seconds. Reps stay at 5. | answered |
+| 81 | Menu bar glyph | **The shell fills toward the sit limit** | Overrides 53's glyph. The turtle's shell is an outline that fills from tail to head as the current sit nears the limit (whole minutes), beside "38m". The head still drops while drifting; faded while paused or off. VoiceOver reads "Unturtle. Sitting 38 of 50 minutes. 3 hours 12 minutes today. Monitoring on, fine." | answered |
 
 ## Phase 5 sub-decisions (defaulted)
 

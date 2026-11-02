@@ -105,6 +105,8 @@ final class AppModel {
     /// Launched outside Work hours with the camera consented: nothing runs until the hours begin.
     private(set) var waitingForHours = false
     private(set) var todaySitting: TimeInterval = 0
+    /// Today's sitting in whole minutes, for the menu bar item (same reason as `currentSitMinutes`).
+    private(set) var todaySittingMinutes = 0
     private(set) var longestSit: TimeInterval = 0
     /// Today's Day strip.
     private(set) var daySegments: [DaySegment] = []
@@ -288,14 +290,21 @@ final class AppModel {
         return "\(currentSitMinutes)m"
     }
 
-    /// The menu bar item's VoiceOver label: "Unturtle, <status>, <state chip>".
-    var menuBarAccessibilityLabel: String { "Unturtle, \(statusText), \(stateChip)" }
-
-    /// Template glyph: up while fine, down at level 1+, off when paused or the camera is off.
-    var menuBarGlyph: String {
-        if mode == .paused || mode == .off || mode == .consent { return "turtle-off" }
-        return shownLevel >= 1 || mode == .breaking ? "turtle-down" : "turtle-up"
+    /// The menu bar item's VoiceOver label and tooltip: the sit against the limit, today's sitting, the status.
+    var menuBarSpoken: String {
+        Copy.menuBarSpoken(status: statusText, chip: isLive ? stateChip : nil,
+                           sitMinutes: isLive ? currentSitMinutes : nil, limitMinutes: sitLimitMinutes,
+                           todayMinutes: todaySittingMinutes)
     }
+
+    /// The menu bar turtle: up while fine, down at level 1+, off when paused or the camera is off.
+    var menuBarPose: MenuBarGlyph.Pose {
+        if mode == .paused || mode == .off || mode == .consent { return .off }
+        return shownLevel >= 1 || mode == .breaking ? .down : .up
+    }
+
+    /// How full the menu bar turtle's shell is: the current sit over the sitting limit, 0–1.
+    var menuBarShellFill: Double { min(1, Double(currentSitMinutes) / Double(max(1, sitLimitMinutes))) }
 
     func label(_ sim: Double) -> String { session.label(sim) }
 
@@ -908,6 +917,7 @@ final class AppModel {
         set(\.currentSit, session.sitting.current)
         set(\.currentSitMinutes, Int(session.sitting.current / 60))
         set(\.todaySitting, session.sitting.today)
+        set(\.todaySittingMinutes, Int(session.sitting.today / 60))
         set(\.longestSit, session.sitting.longest)
         set(\.daySegments, session.day.segments)
         set(\.onCall, session.onCall)

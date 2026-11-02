@@ -372,3 +372,14 @@ Tue 3 Nov 2026. Grilled as multiple-choice questions (DECISIONS 66–80), then b
 - **Not verified, needs a person:**
   - the new Settings tabs with VoiceOver;
   - a real day's routines changing as the drift mix and breaks build up.
+
+## Menu bar item (decision 81)
+
+- **AppKit status item.** `MenuBarExtra` is gone. Its custom label didn't reliably pass on the accessibility label or the monospaced digits. `MenuBarController` owns an `NSStatusItem`: the image from `MenuBarGlyph`, the title `menuBarText`, and `menuBarSpoken` as the VoiceOver label and tooltip. It redraws on Observation changes. `todaySittingMinutes` keeps that to once a minute.
+- **Glyph in code.** `MenuBarGlyph` draws the mascot SVG as a template image with the shell filled to `menuBarShellFill`. The `turtle-up/down/off` assets and `MenuBarLabel` are deleted.
+- **Popover.** `MenuBarContent` sits in an `NSPopover` (transient). A click activates the app and gives the popover key, so VoiceOver lands in it. Take a break now, Open Unturtle and Settings… close it first.
+- **Settings.** `SettingsLink` doesn't work outside a scene, so the window bridge now passes on the scene's `openSettings` action, and `model.openSettings()` uses it.
+- **Launch.** `AppDelegate` owns the model and builds the item in `applicationDidFinishLaunching`, so the item exists before any window opens. `model.start()` still runs from the first window's bridge.
+- **Gates:** Debug build succeeds. Glyph poses and fills rendered to PNG and looked at, on light and dark strips. Nothing launched.
+- **Installed:** Release to `/Applications/Unturtle.app` on Tue 3 Nov 2026, about 03:15 IST, with `ditto --norsrc --noextattr --noqtn`. `codesign --verify --strict` valid, team `UKGCS25ZFJ`, entitlements exactly sandbox + camera, registered with Launch Services. Not launched. It includes the uncommitted Phase 5 work.
+- **Not verified, needs a person:** the item in the real menu bar and the popover, in light and dark mode; VoiceOver on the item and in the popover; Settings… opening from the popover.

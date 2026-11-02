@@ -3,6 +3,8 @@ import SwiftUI
 /// The menu bar popover: status, current sit, the current prompt, and controls.
 struct MenuBarContent: View {
     let model: AppModel
+    /// Closes the popover; called before anything that opens a window or the Break room.
+    let close: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.m) {
@@ -27,7 +29,7 @@ struct MenuBarContent: View {
             SharedPromptSection(model: model)
 
             HStack {
-                Button { model.takeBreakNow() } label: {
+                Button { close(); model.takeBreakNow() } label: {
                     Label(Copy.takeBreakNow, systemImage: "figure.walk")
                 }
                 .buttonStyle(.borderedProminent)
@@ -41,10 +43,8 @@ struct MenuBarContent: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 2) {
-                MenuRow(title: Copy.openUnturtle) { model.openMain() }
-                SettingsLink { Text(Copy.settingsEllipsis).frame(maxWidth: .infinity, alignment: .leading) }
-                    .buttonStyle(MenuRowStyle())
-                    .simultaneousGesture(TapGesture().onEnded { NSApp.activate() })
+                MenuRow(title: Copy.openUnturtle) { close(); model.openMain() }
+                MenuRow(title: Copy.settingsEllipsis) { close(); model.openSettings() }
                 MenuRow(title: Copy.quit) { model.quit() }
             }
         }

@@ -269,6 +269,27 @@ enum Copy {
         return m == 0 ? "\(h) h" : "\(h) h \(m) min"
     }
 
+    /// "1 minute", "38 minutes", "1 hour", "3 hours 12 minutes": spelled out for VoiceOver.
+    static func spokenMinutes(_ total: Int) -> String {
+        func unit(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
+        let h = total / 60, m = total % 60
+        if h == 0 { return unit(m, "minute") }
+        return m == 0 ? unit(h, "hour") : "\(unit(h, "hour")) \(unit(m, "minute"))"
+    }
+
+    /// The menu bar item for VoiceOver: "Unturtle. Sitting 38 of 50 minutes. 3 hours 12 minutes today.
+    /// Monitoring on, fine." The sit and the chip only while the camera is on; today once there is any.
+    static func menuBarSpoken(status: String, chip: String?, sitMinutes: Int?, limitMinutes: Int, todayMinutes: Int) -> String {
+        var parts = ["Unturtle"]
+        if let sit = sitMinutes {
+            parts.append(sit >= limitMinutes ? "Sitting \(spokenMinutes(sit)), time for a break" : "Sitting \(sit) of \(limitMinutes) minutes")
+        }
+        if todayMinutes > 0 { parts.append("\(spokenMinutes(todayMinutes)) today") }
+        // VoiceOver can read the pill's " · " aloud; a comma reads as a pause.
+        parts.append(([status] + (chip.map { [$0] } ?? [])).joined(separator: ", ").replacingOccurrences(of: " · ", with: ", "))
+        return parts.joined(separator: ". ") + "."
+    }
+
     /// "Sitting 4 h 10 min, away 52 min, 3 breaks, 1 call".
     static func daySummary(_ segments: [DaySegment]) -> String {
         func total(_ k: DaySegment.Kind) -> Double { segments.filter { $0.kind == k }.reduce(0) { $0 + max(0, $1.end - $1.start) } }
