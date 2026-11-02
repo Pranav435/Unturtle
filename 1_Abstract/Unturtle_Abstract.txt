@@ -1,0 +1,17 @@
+Unturtle: a webcam posture coach that knows when to back off
+
+Theme 10 · Environment, Health & Safety (worker ergonomics) · own problem statement
+
+Problem
+
+Students and developers spend hours leaning toward laptop screens. In a survey of 500 software professionals in Chennai, 69% reported a work-related musculoskeletal disorder in the previous 12 months, and the neck was the most affected region. Only 34% took breaks at regular intervals (Saleem et al., IJCMPH 2015). Posture apps exist, but most repeat the same alert until people mute them, and many people don't want a camera app watching them. In one study of clinical reminders, each extra reminder cut acceptance by 30% (Ancker et al., 2017).
+
+Proposed AI solution
+
+Unturtle uses the laptop's own webcam. MediaPipe Pose runs on the device, turns each frame into a few geometric numbers (head height and head–torso alignment, scaled by shoulder width), and drops the frame. A 20-second calibration sets the user's own baseline rather than an "ideal" posture. When the head stays more than 12% below that baseline for 90 seconds, a transparent rule-based policy escalates gently: a corner nudge, one soft chime, then a suggested movement break.
+
+The policy adapts to how the user responds. A dismissed nudge is not repeated; next time Unturtle offers a break and says why. Ignored prompts never escalate past a break suggestion, and meeting mode holds everything. During a break, a coarse camera signal (stood up, left, came back) supports the user's own confirmation and is never treated as proof. Nothing locks the screen. No video is saved or uploaded. The browser prototype works today at about 15 ms per frame on an Apple M4 laptop.
+
+Intended impact
+
+Unturtle is meant to turn posture alerts into breaks people take, for India's 4.5 crore higher-education students and roughly 6 million tech workers, without asking them to trust a camera with their data. A one-week pilot with 15–30 volunteers will compare fixed and adaptive reminders on alert acceptance, confirmed breaks, false alerts and 7-day retention. Unturtle is a work-habit aid, not a medical device.

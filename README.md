@@ -27,7 +27,7 @@ The script builds from a mirror in `$TMPDIR` and copies the `.app` back. Reason:
 
 ```sh
 cd Packages/UnturtleCore && swift test     # 244 tests, including the synthetic replay suite
-cd Packages/UnturtleCore && swift run -c release unturtle-replay --clip ../../../4_Prototype/assets/demo-camera.mp4
+cd Packages/UnturtleCore && swift run -c release unturtle-replay --clip ../../4_Prototype/assets/demo-camera.mp4
 
 open build/Build/Products/Debug/Unturtle.app    # real camera
 ```
@@ -79,7 +79,7 @@ Measured on this MacBook Air M4: one Vision request for body pose and face recta
 - The 69% figure (software professionals in Chennai) counts any work-related musculoskeletal disorder, not neck or back pain alone. Neck was the most affected region. It is an association, not proof that posture causes pain.
 - On-device processing and personal calibration already exist in other apps. What we claim as new is reminders that adapt to how you respond, plus a break you confirm, with no lock.
 - Windows is untested. Every figure here comes from one MacBook Air M4.
-- See `../SOURCES.md` for the claims we make and the ones we avoid.
+- See `SOURCES.md` for the claims we make and the ones we avoid.
 
 ## Not in this build
 
@@ -108,7 +108,7 @@ Nothing from the cut list was cut. Not included, by choice or constraint:
 
 ## Docs
 
-`DECISIONS.md` (scope; Phase 2 starts at decision 13, Phase 3 at 34), `docs/phase3-design.md` (Phase 3 architecture), `docs/research/` (evidence behind Phase 3), `../unturtle_final.pdf` (the full reference), `GLOSSARY.md` (terms), `docs/adr/` (why Vision, why rule-based, why no network, why four postures, why seat-spot tracking, why the in-memory thumbnail), `docs/spike-vision-2.md` (what was measured), `BUILD_LOG.md` (how it was built, agents, deviations).
+`DECISIONS.md` (scope; Phase 2 starts at decision 13, Phase 3 at 34), `docs/phase3-design.md` (Phase 3 architecture), `docs/research/` (evidence behind Phase 3), `unturtle_final.pdf` (the full reference), `SUBMISSION.md` (the online-round submission: abstract, deck, video script, browser prototype), `GLOSSARY.md` (terms), `docs/adr/` (why Vision, why rule-based, why no network, why four postures, why seat-spot tracking, why the in-memory thumbnail), `docs/spike-vision-2.md` (what was measured), `BUILD_LOG.md` (how it was built, agents, deviations).
 
 ## Team
 

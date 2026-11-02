@@ -6,3 +6,6 @@ dist/
 .swiftpm/
 Packages/UnturtleCore/.build/
 .claude/
+submission.zip
+3_Video_Pitch/*.mp4
+3_Video_Pitch/*.mov

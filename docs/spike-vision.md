@@ -1,9 +1,9 @@
 # Vision spike output
 
-Command (from `5_Mac_App`):
+Command (from the repo root):
 
 ```
-swift spike/vision_spike.swift ../4_Prototype/assets/demo-camera.mp4
+swift spike/vision_spike.swift 4_Prototype/assets/demo-camera.mp4
 ```
 
 Notes: every 2nd frame (309 analysed). A joint Vision does not return gets confidence 0 and position (x=0, y_topleft=1), so means over ears (`neck`) are polluted when one ear is missing; `neck1` is the single-ear variant. Inference timing is the last section (perform() only).

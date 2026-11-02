@@ -1,5 +1,5 @@
 // Unturtle for macOS: architecture brief, Phase 2 design.
-// Build (from 5_Mac_App/docs): typst compile --pdf-standard ua-1 --ignore-system-fonts --font-path ../../2_Pitch_Deck/fonts architecture.typ ../../architecture.pdf
+// Build (from docs): typst compile --pdf-standard ua-1 --ignore-system-fonts --font-path ../2_Pitch_Deck/fonts architecture.typ ../architecture.pdf
 
 #let paper = rgb("#F4EFE5")
 #let paper2 = rgb("#EAE3D4")

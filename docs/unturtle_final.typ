@@ -1,6 +1,6 @@
 // Unturtle for macOS: the complete reference document.
-// Build (from 5_Mac_App/docs):
-//   typst compile --pdf-standard ua-1 --ignore-system-fonts --font-path ../../2_Pitch_Deck/fonts unturtle_final.typ ../../unturtle_final.pdf
+// Build (from docs):
+//   typst compile --pdf-standard ua-1 --ignore-system-fonts --font-path ../2_Pitch_Deck/fonts unturtle_final.typ ../unturtle_final.pdf
 
 #let paper = rgb("#F4EFE5")
 #let paper2 = rgb("#EAE3D4")
@@ -385,7 +385,7 @@ The pipeline queues at most 20 analysed frames. The oldest is dropped past that.
 
 === Code map
 
-Paths are under `5_Mac_App/`. Core is `Packages/UnturtleCore/Sources/UnturtleCore/`.
+Paths are from the repo root. Core is `Packages/UnturtleCore/Sources/UnturtleCore/`.
 
 #T((56mm, 1fr), ("File", "What it holds"),
   [Core: `Session.swift`], [The deep module. `tick`, `perform`, `SessionAction`, `SessionEffect`, calibration hand-off, break flow.],

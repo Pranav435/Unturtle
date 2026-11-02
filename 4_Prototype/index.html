@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unturtle prototype</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg class="glyph" viewBox="0 0 64 40" aria-hidden="true"><use href="#turtle-up"/></svg>
+    <span>Unturtle</span>
+  </div>
+  <div class="status" id="status" role="status">
+    <span class="dot"></span><span id="statusText">Camera off</span>
+  </div>
+  <div class="clock mono" id="clock" title="Simulated clock">10:40</div>
+  <div class="timing mono" id="timing">Demo timing ×1</div>
+  <nav class="controls">
+    <button id="btnPause" disabled>Pause</button>
+    <button id="btnMeeting" disabled aria-pressed="false">Meeting mode</button>
+    <button id="btnRecal" disabled>Recalibrate</button>
+    <button id="btnToday" disabled>Today</button>
+    <button id="btnQuit" class="quiet" disabled>Quit</button>
+  </nav>
+</header>
+
+<main class="layout">
+  <!-- The user's own screen. Unturtle only ever adds small things on top of it. -->
+  <section class="screen" id="screen" aria-label="Your screen">
+    <div class="window">
+      <div class="wbar"><i></i><i></i><i></i><span>assignment_3 / pose_utils.py</span></div>
+      <pre class="code mono" id="code"></pre>
+    </div>
+
+    <div class="edge" id="edge"></div>
+
+    <!-- Level 1-2: corner nudge -->
+    <div class="nudge" id="nudge" hidden>
+      <svg class="nglyph" viewBox="0 0 64 40" aria-hidden="true"><use href="#turtle-down"/></svg>
+      <div>
+        <strong id="nudgeTitle">Head's drifting forward</strong>
+        <span id="nudgeSub">Sit back when you get a second.</span>
+      </div>
+      <div class="nacts"><button class="link" id="nudgeDismiss">Dismiss</button><button class="link quietlink" id="nudgeWrong">Not slouching</button></div>
+    </div>
+
+    <!-- Level 3: break suggestion -->
+    <div class="card breakcard" id="breakCard" hidden role="dialog" aria-labelledby="breakTitle">
+      <h3 id="breakTitle">Want a two-minute movement break?</h3>
+      <p id="breakWhyShort">You've been leaning in for a while.</p>
+      <div class="row">
+        <button class="primary" id="btnStartBreak">Start break</button>
+        <button id="btnLater">Remind me in 20 min</button>
+        <button class="quiet" id="btnBreakDismiss">Dismiss</button>
+      </div>
+      <button class="link why" id="btnWhy" aria-expanded="false">Why am I seeing this?</button>
+      <div class="whytext" id="whyText" hidden></div>
+    </div>
+
+    <!-- Level 4: break in progress / confirmation -->
+    <div class="card breaking" id="breaking" hidden role="dialog" aria-labelledby="breakingTitle">
+      <div class="bhead">
+        <h3 id="breakingTitle">Break</h3>
+        <span class="mono btime" id="breakTime">2:00</span>
+      </div>
+      <p class="ideas">Stand, roll your shoulders, look at something far away. <span class="muted">Seated works too.</span></p>
+      <div class="signal">
+        <div class="sigrow" id="sigStood"><span class="tick"></span>Stood up</div>
+        <div class="sigrow" id="sigAway"><span class="tick"></span>Away from the desk</div>
+        <div class="sigrow" id="sigBack"><span class="tick"></span>Back in your seat</div>
+        <p class="fine">Coarse camera signal. It supports your answer; it doesn't prove anything.</p>
+      </div>
+      <div class="row">
+        <button class="primary" id="btnTookBreak">I took a break</button>
+        <button class="quiet" id="btnSkipBreak">Skip</button>
+      </div>
+    </div>
+
+    <!-- Toast -->
+    <div class="toast" id="toast" hidden></div>
+
+    <!-- Consent -->
+    <div class="sheet" id="consent">
+      <div class="card consent">
+        <svg class="bigglyph" viewBox="0 0 64 40" aria-hidden="true"><use href="#turtle-up"/></svg>
+        <h2>Turn on the camera?</h2>
+        <p>Unturtle watches for one thing: your head drifting forward from where it sits when you're comfortable.</p>
+        <ul class="facts">
+          <li>Frames are read on this laptop and dropped straight away.</li>
+          <li>No video, no photos, no face data. Nothing is uploaded.</li>
+          <li>Pause or quit any time from the top bar.</li>
+        </ul>
+        <div class="row">
+          <button class="primary" id="btnConsent">Turn on camera</button>
+          <button class="quiet" id="btnNoCam">Not now</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Calibration -->
+    <div class="sheet" id="calib" hidden>
+      <div class="card consent">
+        <h2>Sit the way you work when you're comfortable</h2>
+        <p>Hold it for 20 seconds. This becomes <em>your</em> baseline. It isn't a "correct" posture, just yours.</p>
+        <div class="bar"><div class="fill" id="calFill"></div></div>
+        <p class="mono small" id="calText">0 / 20 s · steady samples 0</p>
+      </div>
+    </div>
+
+    <!-- Today dashboard -->
+    <div class="sheet" id="today" hidden>
+      <div class="card todaycard">
+        <div class="bhead"><h2>Today</h2><button class="link" id="btnCloseToday">Close</button></div>
+        <div class="stats">
+          <div><b class="mono" id="sPrompts">0</b><span>prompts</span></div>
+          <div><b class="mono" id="sBreaks">0</b><span>breaks you confirmed</span></div>
+          <div><b class="mono" id="sSnoozed">0</b><span>snoozed</span></div>
+          <div><b class="mono" id="sDismissed">0</b><span>dismissed</span></div>
+          <div><b class="mono" id="sFalse">0</b><span>marked as wrong</span></div>
+        </div>
+        <h4>What's stored, on this laptop only</h4>
+        <ol class="events mono" id="events"></ol>
+        <div class="row">
+          <label class="toggle"><input type="checkbox" id="histToggle" checked> Keep history</label>
+          <button class="quiet" id="btnDelete">Delete my history</button>
+        </div>
+        <p class="fine">Not a posture score. Not medical advice. If something hurts, see a professional.</p>
+      </div>
+    </div>
+
+    <footer class="privacy mono" id="privacy">
+      <span class="pk">On-device</span>
+      <span>frames read <b id="pFrames">0</b></span>
+      <span>frames saved <b>0</b></span>
+      <span>network requests since camera on <b id="pNet">0</b></span>
+      <span>landmarks kept <b>last frame only</b></span>
+    </footer>
+  </section>
+
+  <!-- What Unturtle is thinking. Shown here for the demo; a real install hides it. -->
+  <aside class="side" aria-label="Unturtle internals">
+    <div class="cam">
+      <canvas id="camCanvas" width="664" height="374"></canvas>
+      <div class="camlabel mono" id="camLabel">camera off</div>
+    </div>
+
+    <div class="block signalblock">
+      <div class="lbl">Head height vs your baseline</div>
+      <div class="bignum">
+        <span class="mono" id="driftNum">—</span>
+        <span class="chip" id="stateChip">idle</span>
+      </div>
+      <canvas id="spark" width="664" height="96"></canvas>
+      <div class="legend mono small"><span><i class="ln trig"></i>alert line −12%</span><span><i class="ln rec"></i>all-clear −6%</span><span id="confText">confidence —</span></div>
+    </div>
+
+    <div class="block">
+      <div class="lbl">Prompt ladder</div>
+      <ol class="ladder" id="ladder">
+        <li data-l="0"><b>0</b>Observe</li>
+        <li data-l="1"><b>1</b>Corner nudge</li>
+        <li data-l="2"><b>2</b>Soft chime</li>
+        <li data-l="3"><b>3</b>Suggest a break</li>
+        <li data-l="4"><b>4</b>Confirm the break</li>
+      </ol>
+    </div>
+
+    <div class="block">
+      <div class="lbl">Policy log <span class="muted">· rules, no black box</span></div>
+      <ol class="log mono" id="log"></ol>
+    </div>
+  </aside>
+</main>
+
+<video id="video" playsinline muted hidden></video>
+<div class="cursor" id="cursor" hidden></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- upright: head raised over the shell -->
+    <g id="turtle-up">
+      <path d="M5 30 C6 13 40 11 44 30 Z" fill="var(--shell)"/>
+      <path d="M13 29 C15 20 21 17 26 17 M26 17 C31 17 36 21 37 29 M18 21 L33 21" stroke="var(--shell-line)" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <rect x="3" y="29" width="44" height="4.5" rx="2.25" fill="var(--ink)"/>
+      <rect x="10" y="32" width="6" height="6" rx="2.5" fill="var(--skin)"/>
+      <rect x="32" y="32" width="6" height="6" rx="2.5" fill="var(--skin)"/>
+      <path d="M41 27 L49 12" stroke="var(--skin)" stroke-width="6.5" stroke-linecap="round"/>
+      <circle cx="51" cy="9" r="6.5" fill="var(--skin)"/>
+      <circle cx="53.4" cy="7.6" r="1.4" fill="var(--ink)"/>
+    </g>
+    <!-- turtled: neck pushed forward and down -->
+    <g id="turtle-down">
+      <path d="M3 32 C4 15 38 13 42 32 Z" fill="var(--shell)"/>
+      <path d="M11 31 C13 22 19 19 24 19 M24 19 C29 19 34 23 35 31 M16 23 L31 23" stroke="var(--shell-line)" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <rect x="1" y="31" width="44" height="4.5" rx="2.25" fill="var(--ink)"/>
+      <rect x="8" y="34" width="6" height="5" rx="2.5" fill="var(--skin)"/>
+      <rect x="30" y="34" width="6" height="5" rx="2.5" fill="var(--skin)"/>
+      <path d="M40 29 L53 27" stroke="var(--skin)" stroke-width="6.5" stroke-linecap="round"/>
+      <circle cx="57" cy="28" r="6.5" fill="var(--skin)"/>
+      <circle cx="59.6" cy="27.4" r="1.4" fill="var(--ink)"/>
+    </g>
+  </defs>
+</svg>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

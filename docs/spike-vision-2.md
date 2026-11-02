@@ -3,7 +3,7 @@
 Measured for the Phase 2 grill (DECISIONS 13–33) on the stock clip, every 2nd frame (309 frames). Segments as in `spike-vision.md`: calib 0.3–9.0 s (n=104), lean 11.2–18.2 s (n=84), away 18.2 s–end (n=90). macOS 27.2, Xcode 27.2, M4.
 
 ```
-swiftc -O spike/vision_spike_2.swift -o /tmp/vs2 && /tmp/vs2 ../4_Prototype/assets/demo-camera.mp4 /tmp/frames.csv
+swiftc -O spike/vision_spike_2.swift -o /tmp/vs2 && /tmp/vs2 4_Prototype/assets/demo-camera.mp4 /tmp/frames.csv
 ```
 
 ## Results

@@ -1,0 +1,43 @@
+Hour three of the assignment.
+
+Your head has crept toward the screen, a few millimetres at a time.
+
+You haven't noticed. Your neck has.
+
+We call it turtling.
+
+In a survey of five hundred software professionals in Chennai, sixty-nine percent reported a work-related musculoskeletal problem in the past year.
+
+The neck was hit hardest. Only about a third took regular breaks.
+
+Posture reminder apps exist. They repeat the same alert until you mute them.
+
+In one study of clinical reminders, every extra reminder lowered acceptance by thirty percent.
+
+We're a student team, building for Theme ten: Environment, Health and Safety. This is Unturtle.
+
+It asks before it turns on the camera.
+
+Then it spends twenty seconds learning how you sit when you're comfortable. That's your baseline: not an ideal posture, just yours.
+
+As you lean in, it compares your head height with that baseline. Minus twenty percent. It waits ninety seconds before saying anything.
+
+First, a small nudge in the corner. Ignore it, and you get one soft chime.
+
+Dismiss it, and Unturtle doesn't repeat itself. Next time it offers a two-minute break instead, and tells you why.
+
+Stand up. Walk away. The camera notices you left, and that you came back.
+
+That signal supports your answer. It never replaces it. You confirm the break.
+
+In a meeting? Every prompt waits. Your history stays on your laptop, and you can delete it in one click.
+
+In this run it read three thousand six hundred frames. It saved none. It sent none.
+
+Under the hood: MediaPipe pose estimation, running in the browser at about fifteen milliseconds a frame. The rules are plain, and every decision is logged.
+
+Webcam posture apps already exist. None we checked adapts to how you respond, or ends in a break you confirm.
+
+Next: a one-week pilot with fifteen to thirty volunteers, fixed reminders against adaptive ones. We'll report what fails as well.
+
+Unturtle. It notices the hunch, and knows when to back off.
