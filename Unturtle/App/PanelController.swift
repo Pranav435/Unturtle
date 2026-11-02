@@ -92,6 +92,7 @@ final class PanelController {
         if toastPanel == nil { toastPanel = FloatingPanel(content: ToastPanel(toast: toastText)) }
         let below = [breaking, card, nudge].compactMap { $0 }.first { $0.isVisible }
         present(toastPanel!, below: below)
+        relayout()
         toastTimer?.invalidate()
         toastTimer = Timer.scheduledTimer(withTimeInterval: 2.6, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.dismiss(self?.toastPanel) }

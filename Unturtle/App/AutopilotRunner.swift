@@ -32,6 +32,7 @@ final class AutopilotRunner {
         }
         if let action = step.action { run(action) }
         out(String(format: "MARK %@ %.1f", step.mark, now - t0))
+        evidence(after: step.mark)
         index += 1
         delayDone = false
         phaseStart = now
@@ -47,9 +48,26 @@ final class AutopilotRunner {
         }
     }
 
+    /// Extra lines that show the flow did what Acceptance B asks, not just that it reached each mark.
+    private func evidence(after mark: String) {
+        let s = model.autopilotSession
+        switch mark {
+        case "why": out("REASON \(s.policy.reason)")
+        case "back":
+            let b = s.breakTracker
+            out("SIGNALS stood=\(b?.stood == true) away=\(b?.away == true) back=\(b?.back == true) title=\(b?.title ?? "-")")
+        case "meeting-on": out("HELD \(s.held) level=\(s.policy.level) shown=\(s.shownLevel)")
+        case "end":
+            for e in s.policy.log { out("LOG \(s.label(e.now)) \(e.hi ? "*" : " ") \(e.text)") }
+            out("STATS prompts=\(s.stats.prompts) breaks=\(s.stats.breaks) dismissed=\(s.stats.dismissed) snoozed=\(s.stats.snoozed) wrong=\(s.stats.wrong)")
+        default: break
+        }
+    }
+
     private func finish() {
         finished = true
         out(String(format: "INFERENCE_MS_AVG %.2f", model.inferenceMsMean))
+        out(String(format: "INFERENCE_MS_ROLLING %.2f", model.inferenceMs))
         out("FRAMES_READ \(model.framesRead)")
         out("AUTOPILOT pass")
         exit(0)

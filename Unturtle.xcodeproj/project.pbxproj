@@ -8,21 +8,31 @@
 
 /* Begin PBXBuildFile section */
 		0E5BE78A57871F74DDD081F2 /* SystemEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11FE01B0B26B74CFFEAA46D /* SystemEvents.swift */; };
+		0F3C7CBAF44945B2FE81C4DC /* ToastPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C713F47FAEFCFA421BCDC790 /* ToastPanel.swift */; };
 		102B8C546357E1D7FD702DAF /* Fonts in Resources */ = {isa = PBXBuildFile; fileRef = 91450AD5D1E75549E1A10636 /* Fonts */; };
 		13770EEE0EBFBDAFA720B334 /* VideoFileFrameSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12DE61A8A561B532B1561E7A /* VideoFileFrameSource.swift */; };
 		209E1A571DFB4ECF6EC65392 /* CameraPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D04FEF0B99EBE9F530D5B126 /* CameraPreviewView.swift */; };
+		283D71993146D2146416C95D /* CalibrationWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91B8EDEEC42273A153FFD3BB /* CalibrationWindow.swift */; };
 		36EFACEBD6074B112D054D55 /* PoseEstimator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 295CD2588D7A1926D7E85919 /* PoseEstimator.swift */; };
-		3C33D0CAE6F84242DA4841E0 /* WindowPlaceholders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8250BC755E0FFCFD561ED309 /* WindowPlaceholders.swift */; };
+		3A543AFAFD8E9EEFFAE3839D /* BreakingPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87F18EB6FB0DEB19D9789DD4 /* BreakingPanel.swift */; };
 		480C41CD2B45588CCD05E344 /* AutopilotRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74BE0E582A5E198A7FB37A0D /* AutopilotRunner.swift */; };
+		4E7057BAF5973FA37A61CD27 /* NudgePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6644A312F5E5093A902DCF95 /* NudgePanel.swift */; };
 		5644AAD6BC6A6B538AC7D3F5 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 448E4FDF17A3B9E29D7D6344 /* AppModel.swift */; };
+		57A76099C21C8B784AC2CA97 /* PanelCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 376A524F7D3DC2BF60A2FB23 /* PanelCard.swift */; };
+		59226F181A517DB106177F17 /* SettingsWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 763D69F04B86C84A13E65EAB /* SettingsWindow.swift */; };
+		5AB4497E33DB7A8F401913E5 /* MenuBarContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9091AB79C3911EC7DB018EF3 /* MenuBarContent.swift */; };
 		5C3F2598EE8DFF0267F3F6AD /* Chime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 275E1D45B357AF463E1AE842 /* Chime.swift */; };
+		5C626900A080ABDEF2970F32 /* MainWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17A6F351F8664B9D4652BC5 /* MainWindow.swift */; };
 		62E8BD3DB0A7C10B3A7F0E81 /* FrameSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8FAF09242F25C221FC4B8BC /* FrameSource.swift */; };
+		7A079B51046D1BF750613D5D /* InsideUnturtle.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAF2183C8E95370BFAFB7598 /* InsideUnturtle.swift */; };
+		83AE27CFCEC5BFD6025018AC /* ConsentWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACC40D425022A99187DD3BFA /* ConsentWindow.swift */; };
+		873B081C47EC6EB9866CFC57 /* SharedViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA965D042B48E225554A621F /* SharedViews.swift */; };
+		8AB531FAB009B662831EF9B2 /* TodayWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 649E0D419B260EFC5F7D069C /* TodayWindow.swift */; };
+		8C9871B86F8547E204010501 /* BreakCardPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3AA239E88EC315905C6B71F /* BreakCardPanel.swift */; };
 		98DB168A5E5F03E64D09A139 /* UnturtleCore in Frameworks */ = {isa = PBXBuildFile; productRef = 010313BB6C7A444AD4886AB1 /* UnturtleCore */; };
 		A18D13DEFB70A0DB224BA391 /* demo-camera.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 719A599275AB71A04859FFA4 /* demo-camera.mp4 */; };
 		B2A9C5F4624ED6272EEA16AD /* UnturtleApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95409CEDFBA3AD134B049D4C /* UnturtleApp.swift */; };
 		B625ECF4537E7D2DFCC0E9F5 /* CameraFrameSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9538EAAE15940CC9ADCCFD0 /* CameraFrameSource.swift */; };
-		C048C05699AA149C0849A75F /* MenuBarPlaceholders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5481329748221598304B39D2 /* MenuBarPlaceholders.swift */; };
-		CA7E9749E9474321FCCF806F /* PanelPlaceholders.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC104D84ED5EE41EA92F37F /* PanelPlaceholders.swift */; };
 		D548D39330DD9BB787AB6FC5 /* PrivacyMeter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D65B30CB349052B3FC2BE154 /* PrivacyMeter.swift */; };
 		DE347066AA600BC7E6944031 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0D1271DBBDDBE00C14BD40C1 /* Assets.xcassets */; };
 		E241A05D96370A5B84076911 /* LaunchAtLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 411073BD2AB6D1D8E77BEFAC /* LaunchAtLogin.swift */; };
@@ -30,6 +40,8 @@
 		F2C7FA3A1831397242FA5A87 /* GlobalHotkey.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC1162E8B2451FFF0F326A45 /* GlobalHotkey.swift */; };
 		F4D0BD77944081A0CF6940DB /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0374731E375E5A0DD8257C8D /* Theme.swift */; };
 		F8D3C807526FFB5FDF98F0F7 /* PanelController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8141C667692AD51B07B25FD /* PanelController.swift */; };
+		F93FFC7B1082E973EC109B5C /* MenuBarLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B17E95932CCB05C95A68A252 /* MenuBarLabel.swift */; };
+		FEB979EB6A39CD037A200DC1 /* EdgeGlowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1085CF98F9B99206F0169D2 /* EdgeGlowView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -38,22 +50,34 @@
 		12DE61A8A561B532B1561E7A /* VideoFileFrameSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoFileFrameSource.swift; sourceTree = "<group>"; };
 		275E1D45B357AF463E1AE842 /* Chime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Chime.swift; sourceTree = "<group>"; };
 		295CD2588D7A1926D7E85919 /* PoseEstimator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoseEstimator.swift; sourceTree = "<group>"; };
+		376A524F7D3DC2BF60A2FB23 /* PanelCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelCard.swift; sourceTree = "<group>"; };
 		411073BD2AB6D1D8E77BEFAC /* LaunchAtLogin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchAtLogin.swift; sourceTree = "<group>"; };
 		448E4FDF17A3B9E29D7D6344 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		4F45E791FB926219E5B31244 /* UnturtleCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = UnturtleCore; path = Packages/UnturtleCore; sourceTree = SOURCE_ROOT; };
-		5481329748221598304B39D2 /* MenuBarPlaceholders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarPlaceholders.swift; sourceTree = "<group>"; };
+		649E0D419B260EFC5F7D069C /* TodayWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayWindow.swift; sourceTree = "<group>"; };
+		6644A312F5E5093A902DCF95 /* NudgePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NudgePanel.swift; sourceTree = "<group>"; };
 		719A599275AB71A04859FFA4 /* demo-camera.mp4 */ = {isa = PBXFileReference; path = "demo-camera.mp4"; sourceTree = "<group>"; };
 		74BE0E582A5E198A7FB37A0D /* AutopilotRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutopilotRunner.swift; sourceTree = "<group>"; };
-		8250BC755E0FFCFD561ED309 /* WindowPlaceholders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowPlaceholders.swift; sourceTree = "<group>"; };
+		763D69F04B86C84A13E65EAB /* SettingsWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindow.swift; sourceTree = "<group>"; };
+		87F18EB6FB0DEB19D9789DD4 /* BreakingPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakingPanel.swift; sourceTree = "<group>"; };
+		9091AB79C3911EC7DB018EF3 /* MenuBarContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarContent.swift; sourceTree = "<group>"; };
 		91450AD5D1E75549E1A10636 /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Fonts; path = Unturtle/Resources/Fonts; sourceTree = SOURCE_ROOT; };
+		91B8EDEEC42273A153FFD3BB /* CalibrationWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalibrationWindow.swift; sourceTree = "<group>"; };
 		95409CEDFBA3AD134B049D4C /* UnturtleApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnturtleApp.swift; sourceTree = "<group>"; };
+		A1085CF98F9B99206F0169D2 /* EdgeGlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EdgeGlowView.swift; sourceTree = "<group>"; };
+		A17A6F351F8664B9D4652BC5 /* MainWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindow.swift; sourceTree = "<group>"; };
+		A3AA239E88EC315905C6B71F /* BreakCardPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreakCardPanel.swift; sourceTree = "<group>"; };
 		A8FAF09242F25C221FC4B8BC /* FrameSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameSource.swift; sourceTree = "<group>"; };
 		A9538EAAE15940CC9ADCCFD0 /* CameraFrameSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraFrameSource.swift; sourceTree = "<group>"; };
+		ACC40D425022A99187DD3BFA /* ConsentWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsentWindow.swift; sourceTree = "<group>"; };
+		B17E95932CCB05C95A68A252 /* MenuBarLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarLabel.swift; sourceTree = "<group>"; };
+		BA965D042B48E225554A621F /* SharedViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedViews.swift; sourceTree = "<group>"; };
+		BAF2183C8E95370BFAFB7598 /* InsideUnturtle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InsideUnturtle.swift; sourceTree = "<group>"; };
+		C713F47FAEFCFA421BCDC790 /* ToastPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToastPanel.swift; sourceTree = "<group>"; };
 		C8141C667692AD51B07B25FD /* PanelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelController.swift; sourceTree = "<group>"; };
 		C9D63F448ECAE8D6775CE12C /* Copy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Copy.swift; sourceTree = "<group>"; };
 		D04FEF0B99EBE9F530D5B126 /* CameraPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraPreviewView.swift; sourceTree = "<group>"; };
 		D65B30CB349052B3FC2BE154 /* PrivacyMeter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivacyMeter.swift; sourceTree = "<group>"; };
-		DEC104D84ED5EE41EA92F37F /* PanelPlaceholders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelPlaceholders.swift; sourceTree = "<group>"; };
 		EC40865D6CF6102546B018A8 /* Unturtle.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Unturtle.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F11FE01B0B26B74CFFEAA46D /* SystemEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemEvents.swift; sourceTree = "<group>"; };
 		FC1162E8B2451FFF0F326A45 /* GlobalHotkey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalHotkey.swift; sourceTree = "<group>"; };
@@ -82,7 +106,13 @@
 		11996D0C1753F046E7B270AF /* Windows */ = {
 			isa = PBXGroup;
 			children = (
-				8250BC755E0FFCFD561ED309 /* WindowPlaceholders.swift */,
+				91B8EDEEC42273A153FFD3BB /* CalibrationWindow.swift */,
+				ACC40D425022A99187DD3BFA /* ConsentWindow.swift */,
+				BAF2183C8E95370BFAFB7598 /* InsideUnturtle.swift */,
+				A17A6F351F8664B9D4652BC5 /* MainWindow.swift */,
+				763D69F04B86C84A13E65EAB /* SettingsWindow.swift */,
+				BA965D042B48E225554A621F /* SharedViews.swift */,
+				649E0D419B260EFC5F7D069C /* TodayWindow.swift */,
 			);
 			path = Windows;
 			sourceTree = "<group>";
@@ -113,7 +143,8 @@
 		6359E293B9C534B68D737BA2 /* MenuBar */ = {
 			isa = PBXGroup;
 			children = (
-				5481329748221598304B39D2 /* MenuBarPlaceholders.swift */,
+				9091AB79C3911EC7DB018EF3 /* MenuBarContent.swift */,
+				B17E95932CCB05C95A68A252 /* MenuBarLabel.swift */,
 			);
 			path = MenuBar;
 			sourceTree = "<group>";
@@ -157,7 +188,12 @@
 		C04578A0EE106758E8EC7EEA /* Panels */ = {
 			isa = PBXGroup;
 			children = (
-				DEC104D84ED5EE41EA92F37F /* PanelPlaceholders.swift */,
+				A3AA239E88EC315905C6B71F /* BreakCardPanel.swift */,
+				87F18EB6FB0DEB19D9789DD4 /* BreakingPanel.swift */,
+				A1085CF98F9B99206F0169D2 /* EdgeGlowView.swift */,
+				6644A312F5E5093A902DCF95 /* NudgePanel.swift */,
+				376A524F7D3DC2BF60A2FB23 /* PanelCard.swift */,
+				C713F47FAEFCFA421BCDC790 /* ToastPanel.swift */,
 			);
 			path = Panels;
 			sourceTree = "<group>";
@@ -269,23 +305,35 @@
 			files = (
 				5644AAD6BC6A6B538AC7D3F5 /* AppModel.swift in Sources */,
 				480C41CD2B45588CCD05E344 /* AutopilotRunner.swift in Sources */,
+				8C9871B86F8547E204010501 /* BreakCardPanel.swift in Sources */,
+				3A543AFAFD8E9EEFFAE3839D /* BreakingPanel.swift in Sources */,
+				283D71993146D2146416C95D /* CalibrationWindow.swift in Sources */,
 				B625ECF4537E7D2DFCC0E9F5 /* CameraFrameSource.swift in Sources */,
 				209E1A571DFB4ECF6EC65392 /* CameraPreviewView.swift in Sources */,
 				5C3F2598EE8DFF0267F3F6AD /* Chime.swift in Sources */,
+				83AE27CFCEC5BFD6025018AC /* ConsentWindow.swift in Sources */,
 				E48F2B2CFC992A014326DDFC /* Copy.swift in Sources */,
+				FEB979EB6A39CD037A200DC1 /* EdgeGlowView.swift in Sources */,
 				62E8BD3DB0A7C10B3A7F0E81 /* FrameSource.swift in Sources */,
 				F2C7FA3A1831397242FA5A87 /* GlobalHotkey.swift in Sources */,
+				7A079B51046D1BF750613D5D /* InsideUnturtle.swift in Sources */,
 				E241A05D96370A5B84076911 /* LaunchAtLogin.swift in Sources */,
-				C048C05699AA149C0849A75F /* MenuBarPlaceholders.swift in Sources */,
+				5C626900A080ABDEF2970F32 /* MainWindow.swift in Sources */,
+				5AB4497E33DB7A8F401913E5 /* MenuBarContent.swift in Sources */,
+				F93FFC7B1082E973EC109B5C /* MenuBarLabel.swift in Sources */,
+				4E7057BAF5973FA37A61CD27 /* NudgePanel.swift in Sources */,
+				57A76099C21C8B784AC2CA97 /* PanelCard.swift in Sources */,
 				F8D3C807526FFB5FDF98F0F7 /* PanelController.swift in Sources */,
-				CA7E9749E9474321FCCF806F /* PanelPlaceholders.swift in Sources */,
 				36EFACEBD6074B112D054D55 /* PoseEstimator.swift in Sources */,
 				D548D39330DD9BB787AB6FC5 /* PrivacyMeter.swift in Sources */,
+				59226F181A517DB106177F17 /* SettingsWindow.swift in Sources */,
+				873B081C47EC6EB9866CFC57 /* SharedViews.swift in Sources */,
 				0E5BE78A57871F74DDD081F2 /* SystemEvents.swift in Sources */,
 				F4D0BD77944081A0CF6940DB /* Theme.swift in Sources */,
+				0F3C7CBAF44945B2FE81C4DC /* ToastPanel.swift in Sources */,
+				8AB531FAB009B662831EF9B2 /* TodayWindow.swift in Sources */,
 				B2A9C5F4624ED6272EEA16AD /* UnturtleApp.swift in Sources */,
 				13770EEE0EBFBDAFA720B334 /* VideoFileFrameSource.swift in Sources */,
-				3C33D0CAE6F84242DA4841E0 /* WindowPlaceholders.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

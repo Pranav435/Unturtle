@@ -9,6 +9,7 @@
 | T+7 | 14:49 | Phase 1 done: 12 decisions locked (11 answered, 1 defaulted) |
 | T+14 | 14:56 | Phase 2 done: glossary, 3 ADRs, Core interface stubs (Session as the deep module), spike decision (gates 0.4 / 0.3, single-ear fallback) |
 | T+38 | 15:20 | Phase 3 done: Core 66 tests green, app builds, autopilot exits 0 with all 15 MARKs on the real Core + Vision |
+| T+73 | 15:55 | Phase 4 done: all surfaces built and integrated; autopilot pass with evidence lines; light mode + edge glow checked by the architect; hotkey changed to ⌃⇧U at the user's request |
 
 ## Agents
 
@@ -19,8 +20,11 @@
 | 3 | vision-spike | Sonnet (general-purpose, `mattpocock-skills:prototype`) | `spike/vision_spike.swift` + raw rows in `docs/spike-vision.md` | Done in ~1 min. Vision finds a pose on every seated frame, about 7.1 ms/frame. rightEar always 0, so the single-ear fallback is needed; stood signal transient but present |
 | 4 | scaffold | Sonnet (general-purpose) | `project.yml`, `Unturtle/Resources/**`, `Theme.swift`, placeholder app | Files done; could not finish the gate because `xcodebuild` hung in its sandbox (see Notes). Architect ran the build |
 | 5 | core-tdd | Sonnet (general-purpose, `mattpocock-skills:tdd`) | `Packages/UnturtleCore/**`, `tools/js`, `tools/gen-golden.mjs`, 4 golden fixtures | Done: 66 tests in 9 suites incl. 4 JS parity, re-run green by the architect. No public API changes |
-
+| 6 | panels | Sonnet (general-purpose, `emil-design-eng`, `unslop-ui`, `ui-sound-design`) | `UI/Panels/**`, `System/Chime.swift` | Done: Nudge (L1/L2 coral outline), Break suggestion with Why, Break panel with signal ticks and Enter default, toast, edge glow, chime rendered once into an `AVAudioPCMBuffer`. Build + autopilot pass, looked at each panel (dark). Found the toast zero-size bug in the host, which the architect fixed with a deferred re-fit |
+| 7 | windows | Sonnet (general-purpose, `emil-design-eng`, `unslop-ui`, `dataviz`) | `UI/MenuBar/**`, `UI/Windows/**` | Done: menu bar label + popover, main window with Inside column, consent, calibration, Today, Settings. Build + autopilot pass. Looked at main/consent/calibration/Today captures (dark mode). Popover and light mode not seen. Ghost-line fix applied from the architect's forced-preview capture |
 ## Cuts
+
+None. Every item on the cut list (extras, launch at login, edge glow, dark variants, sparkline, skeleton) shipped. Automatic meeting mode from the mic was not chosen in the grill (decision 6), so it isn't a cut.
 
 ## Notes
 
@@ -29,7 +33,38 @@
 - **Asset symbol clash.** `turtle-up-color` collided with the generated `turtleUp` symbol, so the colour glyphs are now `mascot-up` / `mascot-down`.
 - **Deviation, logged (defaulted).** After a break or wake, the fresh `DriftDetector` keeps the False-alert-raised Alert line. The JS resets it to 0.12. Recalibrating resets it.
 - **Deviation, logged (defaulted).** Consent copy "Pause or quit any time from the top bar." becomes "from the menu bar."
+- **Screensaver during the build (15:25).** The display sat behind a full-screen idle screensaver (console not locked) with a stale crash dialog from the 15:18 crash. Full-screen `screencapture` showed only that. `scripts/window-shots.sh` captures each Unturtle window by id (`screencapture -l`), which works while covered. The camera preview stays black in those captures because the occluded window correctly empties the preview slot (guardrail 1). The architect verified the preview path with a throwaway forced-preview build, then reverted it (`[DEBUG-prev1]`, removed).
+- **Autopilot vs live typing (15:38).** One autopilot run failed waiting for "away": the user was back at the Mac (HID idle 0 s, Safari frontmost). The Break panel becomes key when a break starts, as the spec says, so a real Return key press confirmed the break early. Not a logic bug. Run the autopilot hands-off. Listed in the README's Known issues.
+- **Light mode and edge glow** were checked by the architect in a forced-preview, `-NSRequiresAquaSystemAppearance YES -edgeGlow 1` run. Panels, main window and Inside column render correctly. Edge glow shows a full-screen click-through window at levels 1–2.
 - **Demo history.** Demo mode writes its event summaries to the same `events.json` (sim-clock buckets). "Delete my history" clears them.
+
+### Phase 4 autopilot run (15:41)
+
+```
+MARK consent 1.8
+MARK calibrated 6.8
+MARK level1 15.8
+MARK level2 19.8
+MARK dismissed 21.2
+MARK level3 27.2
+MARK why 28.6
+REASON You dismissed the nudge at 10:47. Repeating it won't help, so this time it's a break instead of another reminder.
+MARK break 32.2
+MARK away 33.9
+MARK back 36.6
+SIGNALS stood=true away=true back=true title=Welcome back. Take one?
+MARK confirmed 38.2
+MARK meeting-on 40.6
+HELD true level=0 shown=0
+MARK meeting-off 43.0
+MARK today 44.0
+MARK end 48.6
+STATS prompts=3 breaks=1 dismissed=1 snoozed=0 wrong=0
+INFERENCE_MS_AVG 9.77
+INFERENCE_MS_ROLLING 10.36
+FRAMES_READ 700
+AUTOPILOT pass
+```
 
 ### Phase 3 autopilot run (15:20)
 

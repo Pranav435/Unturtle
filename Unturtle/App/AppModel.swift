@@ -222,8 +222,8 @@ final class AppModel {
         case .authorized:
             beginMonitoring()
         case .notDetermined:
-            AVCaptureDevice.requestAccess(for: .video) { granted in
-                Task { @MainActor [weak self] in
+            AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
+                Task { @MainActor in
                     if granted { self?.beginMonitoring() } else { self?.cameraDenied = true }
                 }
             }

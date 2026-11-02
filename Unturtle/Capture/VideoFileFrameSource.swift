@@ -23,7 +23,7 @@ nonisolated final class VideoFileFrameSource: FrameSource, @unchecked Sendable {
         let item = AVPlayerItem(url: url)
         output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-            kCVPixelBufferIOSurfacePropertiesKey as String: NSDictionary(),
+            kCVPixelBufferIOSurfacePropertiesKey as String: [String: String](),
         ])
         item.add(output)
         player = AVPlayer(playerItem: item)

@@ -21,6 +21,6 @@ Settled in the Phase 1 grill (Mon 2 Nov 2026, 14:44–14:50 IST). The source of 
 
 | Topic | Decision | How |
 |---|---|---|
-| Hotkey combo and action | ⌃⌥U. With a prompt up, it runs that prompt's primary action: level 1–2 **Dismiss**, level 3 **Start break**, level 4 **I took a break**. With no prompt, it opens and focuses the main window. | defaulted |
+| Hotkey combo and action | **⌃⇧U** (changed from ⌃⌥U at the user's request at 15:41: ⌃⌥ is the VoiceOver modifier and would interfere). With a prompt up, it runs that prompt's primary action: level 1–2 **Dismiss**, level 3 **Start break**, level 4 **I took a break**. With no prompt, it opens and focuses the main window. | answered (user correction) |
 | Consent and Calibration | Their own small windows, as the spec's Surfaces section says, centred and brought to front. | defaulted |
 | "Inside Unturtle" button | Opens and focuses the main window (decision 4 puts Inside there). | defaulted |
