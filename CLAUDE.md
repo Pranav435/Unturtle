@@ -5,13 +5,13 @@ Posture-drift nudges from the webcam, all on device. Vocabulary: `GLOSSARY.md`. 
 ## Commands
 
 - Build: `./scripts/build.sh [Debug|Release]`. It builds from a mirror in `$TMPDIR` because `xcodebuild` blocks in `NSFileCoordinator` inside `~/Documents`. Parallel builds: set `UNTURTLE_MIRROR`; in place: `UNTURTLE_BUILD_IN_PLACE=1`.
-- Test: `cd Packages/UnturtleCore && swift test` (66 tests, 4 compare against the JS prototype's golden output).
+- Test: `cd Packages/UnturtleCore && swift test` (69 tests, 4 compare against the JS prototype's golden output).
 - Gate: `build/Build/Products/Debug/Unturtle.app/Contents/MacOS/Unturtle -demo 1 -speed 30 -calSpeed 4 -autopilot 1` prints every `MARK` in order and exits 0. Run it hands-off; a keypress confirms the Break panel.
 - Open the app with `open` (real camera); a terminal launch makes macOS attribute the camera to the terminal.
 
 ## Seam
 
-`Packages/UnturtleCore` has no UI and no AVFoundation. Only a `Sendable` `Landmarks` value crosses from Capture to Core; pixel buffers stay on the capture queue. `Session` is the deep module: feed it Landmarks and time, read back state and prompts. `AppModel` adapts `Session` to the app (camera, timers, panels) and is the view API; views read `AppModel`, never Core internals.
+`Packages/UnturtleCore` has no UI and no AVFoundation. Only a `Sendable` `Landmarks` value crosses from Capture to Core; pixel buffers stay on the capture queue. `Session` is the deep module: feed it `Features` (from `FeatureExtractor.features(landmarks)`) and time through `tick`, user choices through `perform`, and render the `SessionEffect`s it returns. `AppModel` adapts `Session` to the app (camera, timers, panels) and is the view API; views read `AppModel`, never Core internals.
 
 ## Privacy invariants
 

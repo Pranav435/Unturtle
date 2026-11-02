@@ -22,7 +22,7 @@ Unturtle watches, through the webcam and on this Mac only, whether your head has
 The script builds from a mirror in `$TMPDIR` and copies the `.app` back. Reason: inside `~/Documents` (iCloud-managed), `xcodebuild` blocked forever in `NSFileCoordinator` before reading the project (diagnosed in `BUILD_LOG.md`, Notes). Set `UNTURTLE_BUILD_IN_PLACE=1` to build in place.
 
 ```sh
-cd Packages/UnturtleCore && swift test     # 66 tests, including 4 JS parity tests
+cd Packages/UnturtleCore && swift test     # 69 tests, including 4 JS parity tests
 
 open build/Build/Products/Debug/Unturtle.app    # real camera
 ```
@@ -60,7 +60,7 @@ The window says "stock clip (Pexels 7279471) used as the camera feed" and shows 
 
 ## Measured inference
 
-Measured on this MacBook Air M4: INFERENCE_PLACEHOLDER ms per frame (Vision body pose, in-app average from the autopilot run; the Inside panel shows the same rolling figure).
+Measured on this MacBook Air M4: 5.97 ms per frame (Vision body pose, in-app average from the autopilot run; the Inside panel shows the same rolling figure).
 
 ## Honesty notes
 
@@ -82,7 +82,16 @@ Nothing from the cut list was cut. Not included, by choice or constraint:
 
 ## Known issues
 
-KNOWN_ISSUES_PLACEHOLDER
+- Run the autopilot hands-off: the Break panel takes key focus by design, so a stray Return confirms the break early.
+- Prompt panels appear and disappear instantly. The spec's 200 ms fade + 8 pt slide was removed after window animations, interrupted by re-fits, left panels half-transparent or never hidden.
+- Esc in the Break panel does nothing (the spec defines Enter to confirm; Skip is a button).
+- Faithful to the prototype, and left as is: turning meeting mode off sets no cooldown; Pause leaves a visible prompt up (its buttons do nothing while paused); no cue when the break countdown reaches 0:00.
+- The app starts monitoring when its first window appears at launch; if no window opens, it waits until a window or the menu bar popover is opened.
+- Today lists the last 7 stored events by 5-minute bucket without a date; an existing history file is still shown while Keep history is off (nothing new is written).
+- If the camera disappears mid-session there is no "camera unavailable" message; calibration keeps restarting with "Couldn't see you clearly".
+- Not verified by the build agents, needs a person (see `scripts/first-run-wizard.sh`): real-webcam smoke test, VoiceOver pass (menu bar item label, Full Keyboard Access focus rings on custom buttons), sleep/lock stopping and resuming the camera (`com.apple.screenIsLocked` is undocumented).
+- Signed with an Apple Development certificate, not notarised: on another Mac, right-click → Open the first time.
+- `xcodebuild` run in place inside ~/Documents can hang in NSFileCoordinator from an agent sandbox; `scripts/build.sh` builds from a mirror.
 
 ## Docs
 
