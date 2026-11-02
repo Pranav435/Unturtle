@@ -2,7 +2,7 @@ import Foundation
 
 // Phase 3 (DECISIONS 37, 44, 46): the Break room's state machine. Watch → move → (after the
 // first move) Keep going? → … → summary. Holds count only while matched; 20 s with no match
-// moves on. Replaces BreakTracker. STUB: track A1 implements the rules in docs/phase3-design.md.
+// moves on. Replaces BreakTracker.
 
 public enum BreakEvent: Sendable, Equatable {
     case watch(Int), go(Int), matched(Int), lost(Int)
@@ -50,6 +50,17 @@ public struct GuidedBreak: Sendable, Equatable {
     public private(set) var onFeet: Double = 0
     public private(set) var elapsed: Double = 0
 
+    /// A loss needs this long unmatched before `.lost` is emitted.
+    public static let lossDebounce = 0.4
+    private static let eps = 1e-9
+
+    private var announced = false
+    private var phaseTime: Double = 0
+    private var isMatched = false
+    private var lossFor: Double = 0
+    /// A rep is up and waiting to come back down.
+    private var repUp = false
+
     public init(routine: Routine) {
         self.routine = routine
         self.outcomes = Array(repeating: .notReached, count: routine.moves.count)
@@ -65,12 +76,113 @@ public struct GuidedBreak: Sendable, Equatable {
 
     public var matchedCount: Int { outcomes.filter { $0 == .matched }.count }
 
-    public mutating func tick(g: Geometry?, lm: Landmarks?, base: Baseline, stood: Bool, away: Bool, dtSim: Double) -> [BreakEvent] { [] }
-    public mutating func skipMove() -> [BreakEvent] { [] }
+    public mutating func tick(g: Geometry?, lm: Landmarks?, base: Baseline, stood: Bool, away: Bool, dtSim: Double) -> [BreakEvent] {
+        var events: [BreakEvent] = []
+        if phase == .summary { return events }
+        if !announced { announced = true; events.append(.watch(0)) }
+        elapsed += dtSim
+        if stood || away { onFeet += dtSim }
+        phaseTime += dtSim
+        switch phase {
+        case .watch(let i):
+            fit = MoveCheck.fit(routine.moves[i].id, g: g, lm: lm, base: base, stood: stood, away: away)
+            if phaseTime >= Self.watchSeconds - Self.eps {
+                phase = .move(i)
+                resetMove()
+                events.append(.go(i))
+            }
+        case .move(let i):
+            let move = routine.moves[i]
+            let f = MoveCheck.fit(move.id, g: g, lm: lm, base: base, stood: stood, away: away)
+            fit = f
+            if f.matched {
+                unmatchedFor = 0; lossFor = 0
+                if !isMatched { isMatched = true; events.append(.matched(i)) }
+            } else {
+                unmatchedFor += dtSim
+                if isMatched {
+                    lossFor += dtSim
+                    if lossFor >= Self.lossDebounce - Self.eps { isMatched = false; lossFor = 0; events.append(.lost(i)) }
+                }
+            }
+            var done = false
+            switch move.kind {
+            case .hold(let seconds):
+                if f.matched { held += dtSim }
+                done = held >= seconds - Self.eps
+            case .reps(let n):
+                if f.matched { repUp = true }
+                if repUp && !f.matched && f.released {
+                    repUp = false
+                    reps += 1
+                    events.append(.rep(i, done: reps, of: n))
+                }
+                done = reps >= n
+            }
+            if done {
+                events.append(.held(i))
+                events += finish(i, .matched)
+            } else if unmatchedFor >= Self.noMatchTimeout - Self.eps {
+                events.append(.movedOn(i))
+                events += finish(i, .timedOut)
+            }
+        case .keepGoing:
+            if phaseTime >= Self.keepGoingTimeout - Self.eps { phase = .summary; events.append(.summary) }
+        case .summary:
+            break
+        }
+        return events
+    }
+
+    /// Skips the move being watched or done.
+    public mutating func skipMove() -> [BreakEvent] {
+        switch phase {
+        case .watch(let i), .move(let i):
+            return [.skipped(i)] + finish(i, .skipped)
+        case .keepGoing, .summary:
+            return []
+        }
+    }
+
     /// `.keepGoing` → `.watch(1)`.
-    public mutating func keepGoing() -> [BreakEvent] { [] }
-    /// → `.summary`.
-    public mutating func enough() -> [BreakEvent] { phase = .summary; return [.summary] }
+    public mutating func keepGoing() -> [BreakEvent] {
+        guard phase == .keepGoing, routine.moves.count > 1 else { return [] }
+        phase = .watch(1)
+        resetMove()
+        return [.watch(1)]
+    }
+
+    /// → `.summary`. Moves not yet finished stay `.notReached`.
+    public mutating func enough() -> [BreakEvent] { end() }
+
     /// Esc or End break → `.summary`.
-    public mutating func leave() -> [BreakEvent] { phase = .summary; return [.summary] }
+    public mutating func leave() -> [BreakEvent] { end() }
+
+    private mutating func end() -> [BreakEvent] {
+        guard phase != .summary else { return [] }
+        phase = .summary
+        return [.summary]
+    }
+
+    /// Records move `i`'s outcome and moves on: after move 0 the room asks, later moves flow into the next watch.
+    private mutating func finish(_ i: Int, _ outcome: Outcome) -> [BreakEvent] {
+        outcomes[i] = outcome
+        resetMove()
+        if i == 0 && routine.moves.count > 1 {
+            phase = .keepGoing
+            return [.keepGoingAsked]
+        }
+        if i + 1 < routine.moves.count {
+            phase = .watch(i + 1)
+            return [.watch(i + 1)]
+        }
+        phase = .summary
+        return [.summary]
+    }
+
+    private mutating func resetMove() {
+        phaseTime = 0; held = 0; reps = 0; unmatchedFor = 0
+        isMatched = false; lossFor = 0; repUp = false
+        fit = nil
+    }
 }
