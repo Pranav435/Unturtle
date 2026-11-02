@@ -77,6 +77,35 @@ final class AppModel {
         didSet { if whyExpanded != oldValue { panels.relayout() } }
     }
 
+    // MARK: Phase 3 state (docs/phase3-design.md, "AppModel view API")
+
+    /// The Break room's state machine while a Break runs.
+    private(set) var guided: GuidedBreak?
+    /// Why the Break invite (level 3) came.
+    private(set) var inviteReason: InviteReason?
+    /// The Break room's mute toggle (this break only).
+    private(set) var musicMuted = false
+    /// The current sit, today's sitting and the longest sit, in seconds.
+    private(set) var currentSit: TimeInterval = 0
+    private(set) var todaySitting: TimeInterval = 0
+    private(set) var longestSit: TimeInterval = 0
+    /// Today's Day strip.
+    private(set) var daySegments: [DaySegment] = []
+    /// Some app is using an input device (CallMonitor).
+    private(set) var onCall = false
+    /// Paused from the Pause menu until this time (nil: not timed), or by Work hours.
+    private(set) var pausedUntil: Date?
+    private(set) var pauseReason: PauseReason?
+    private(set) var cameras: [CameraOption] = []
+    private(set) var selectedCameraID: String?
+    /// Shown once on the Calibration Done step.
+    private(set) var setupHint: SetupHint?
+    /// The Break room listens here for holds, reps and the summary (cue tones, music intensity).
+    @ObservationIgnored var onBreakEvent: ((BreakEvent) -> Void)?
+
+    enum PauseReason: Equatable { case manual, offHours }
+    enum PauseDuration: CaseIterable { case halfHour, hour, untilTomorrow }
+
     // MARK: Settings (UserDefaults)
 
     var sound: Bool {
@@ -97,6 +126,26 @@ final class AppModel {
     }
     /// Change it with `setLaunchAtLogin(_:)`; macOS may refuse.
     private(set) var launchAtLogin: Bool
+    /// The Chime (level 2). Same setting as `sound`.
+    var chime: Bool {
+        get { sound }
+        set { sound = newValue }
+    }
+    /// Generated music and cue tones in the Break room.
+    var breakMusic: Bool = true {
+        didSet { UserDefaults.standard.set(breakMusic, forKey: Keys.breakMusic) }
+    }
+    /// Invite after this long sitting (20–90).
+    var sitLimitMinutes: Int = 50 {
+        didSet { UserDefaults.standard.set(sitLimitMinutes, forKey: Keys.sitLimit) }
+    }
+    /// Hold prompts while any app uses the microphone.
+    var holdDuringCalls: Bool = true {
+        didSet { UserDefaults.standard.set(holdDuringCalls, forKey: Keys.holdDuringCalls) }
+    }
+    var workHours = WorkHours() {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(workHours), forKey: Keys.workHours) }
+    }
 
     // MARK: Derived state
 
@@ -146,6 +195,17 @@ final class AppModel {
         "On-device · frames read \(framesRead.formatted()) · saved 0 · network: \(PrivacyMeter.networkEntitled ? "entitled" : "none")"
     }
 
+    /// Beside the menu bar glyph: "38m", "paused", "on a call", "off hours", or "" with the camera off.
+    var menuBarText: String {
+        switch mode {
+        case .paused: return pauseReason == .offHours ? "off hours" : "paused"
+        case .consent, .off: return ""
+        default: break
+        }
+        if onCall && holdDuringCalls { return "on a call" }
+        return "\(Int(currentSit / 60))m"
+    }
+
     /// The menu bar item's VoiceOver label: "Unturtle, <status>, <state chip>".
     var menuBarAccessibilityLabel: String { "Unturtle, \(statusText), \(stateChip)" }
 
@@ -170,7 +230,7 @@ final class AppModel {
     @ObservationIgnored private let video: VideoFileFrameSource?
     @ObservationIgnored private var director = DemoDirectorState()
     @ObservationIgnored private(set) lazy var panels = PanelController(model: self)
-    @ObservationIgnored private let chime = Chime()
+    @ObservationIgnored private let chimePlayer = Chime()
     @ObservationIgnored private let speech = AVSpeechSynthesizer()
     @ObservationIgnored private var backNoteToken = 0
     @ObservationIgnored private var timer: Timer?
@@ -190,6 +250,8 @@ final class AppModel {
         static let baseline = "baselineV2", loosening = "loosening", holds = "enduranceHolds"
         static let holdWhenSomeoneNear = "holdWhenSomeoneNear"
         static let phase1 = ["baseline", "trigger"]
+        static let breakMusic = "breakMusic", sitLimit = "sitLimitMinutes", holdDuringCalls = "holdDuringCalls"
+        static let workHours = "workHours", cameraID = "cameraID"
     }
 
     init() {
@@ -207,6 +269,14 @@ final class AppModel {
         let holdNear = d.bool(forKey: Keys.holdWhenSomeoneNear)
         holdWhenSomeoneNear = holdNear
         launchAtLogin = LaunchAtLogin.isEnabled
+        d.register(defaults: [Keys.breakMusic: true, Keys.sitLimit: 50, Keys.holdDuringCalls: true])
+        breakMusic = d.bool(forKey: Keys.breakMusic)
+        sitLimitMinutes = min(90, max(20, d.integer(forKey: Keys.sitLimit)))
+        holdDuringCalls = d.bool(forKey: Keys.holdDuringCalls)
+        if let data = d.data(forKey: Keys.workHours), let w = try? JSONDecoder().decode(WorkHours.self, from: data) {
+            workHours = w
+        }
+        selectedCameraID = d.string(forKey: Keys.cameraID)
 
         var config = SessionConfig()
         config.speed = speed
@@ -376,6 +446,26 @@ final class AppModel {
         NSApp.terminate(nil)
     }
 
+    // MARK: Phase 3 actions (stubs until integration; docs/phase3-design.md)
+
+    /// Menu bar and dashboard: a Break now, without an invite.
+    func takeBreakNow() {}
+    /// Break room: Space, "Skip move".
+    func skipMove() {}
+    /// Break room "Keep going?": Continue.
+    func keepGoing() {}
+    /// Break room "Keep going?": That's enough.
+    func enough() {}
+    /// Break room: Esc, "End break" → the summary.
+    func leaveBreak() {}
+    /// Summary: Done (true) counts the Break; Close (false) counts it as skipped.
+    func finishBreak(done: Bool) {}
+    func toggleMute() { musicMuted.toggle() }
+    func pause(for duration: PauseDuration) {}
+    func resume() {}
+    /// nil: the system default camera.
+    func selectCamera(_ id: String?) {}
+
     /// The global hotkey: the current prompt's primary action, or open the main window.
     func primaryAction() {
         if scenePrompt != nil { rebaseline(); return }
@@ -486,7 +576,7 @@ final class AppModel {
             case .someoneElse(let on):
                 announce(on ? Copy.someoneElseOn : Copy.someoneElseOff, priority: .medium)
             case .chime:
-                if sound { chime.play() }
+                if sound { chimePlayer.play() }
             case .toast(let text):
                 panels.toast(text)
                 announce(text, priority: .medium)
@@ -601,6 +691,13 @@ final class AppModel {
         guard !text.isEmpty else { return }
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
                              userInfo: [.announcement: text, .priority: priority.rawValue])
+    }
+
+    /// One camera in Settings → Camera.
+    struct CameraOption: Identifiable, Equatable {
+        /// `AVCaptureDevice.uniqueID`.
+        let id: String
+        let name: String
     }
 
     /// The Demo director plus the last clip label it set, restored after a pause.

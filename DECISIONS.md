@@ -72,3 +72,57 @@ Settled in the Phase 2 grill (Mon 2 Nov 2026, 17:00–18:58 IST), asked as multi
 | Endurance | Holds are timed from monitoring start and each confirmed Break to the next drift; last 7 kept in `UserDefaults`; median used. |
 | Saved format | New `UserDefaults` keys; a Phase 1 baseline is ignored and calibration runs once. |
 | Demo mode | Camera-moved checks are off (the clip is a fixed camera). The slouch step of calibration plays the clip's leaning-in section. |
+
+# Phase 3: guided breaks and a useful app
+
+Settled in the Phase 3 grill (Mon 2 Nov 2026), asked as multiple-choice questions. This section overrides Phases 1 and 2 where they disagree. Research behind it: `docs/research/break-psychology.md`, `docs/research/utility-features.md`.
+
+| # | Topic | Decision | Consequence | How |
+|---|---|---|---|---|
+| 34 | Sequencing | **One combined pass** | Break, redesign and utility features are designed together and built in parallel; the autopilot gate is updated once for the new flow. | answered (not the recommended option) |
+| 35 | Break space | **Full-screen break room** | After Start break, a borderless window covers the display you're working on; other displays untouched. Esc or End break leaves at any time. Not a lock: you chose the break. | answered |
+| 36 | Guide | **Live camera mirror with an overlay** | Changes a guardrail: the camera image now appears in the break room (and only there). Never recorded or saved. | answered (not the recommended option) |
+| 37 | Verify | **Check where possible, never trap** | A move's hold timer counts only while your pose matches. After 20 s with no match it moves on and says so. Skip move is always there. | answered |
+| 38 | Break sound | **Music bed and cue tones; no voice coach** | Music is generated on device with AVAudioEngine (no files, no licensing, no network). A cue tone marks each completed hold and each rep. | answered (voice coach not chosen) |
+| 39 | Routine | **Matched to your slouch** | About 2 min, 4–5 moves chosen for the posture that triggered the break, always including one standing move. | answered |
+| 40 | Look | **Native Mac with the brand accent** | SF Pro and SF Symbols, standard controls, a native tabbed Settings scene, translucent panels. Bricolage only for the wordmark; the green accent stays. Light, dark, high contrast. | answered |
+| 41 | Main window | **A Today dashboard; no diagnostics, no logs** | The Inside Unturtle column (camera preview, skeleton, ladder, sparkline, policy log) leaves the main window. | answered (custom) |
+| 42 | Mirror | **Mirrored, room softened** | Selfie-flipped. Vision person segmentation (on device) blurs and dims the room behind you. Runs only during a break. | answered |
+| 43 | Demo | **Ghost guide on you** | A translucent figure anchored to your shoulders and scaled to you performs each move over the mirror; each joint turns green as yours reaches it. Keyframes per move. | answered |
+| 44 | Finish | **Summary, then one tap** | End screen: moves matched ("4 of 5") and time on your feet. Done counts the break. The camera supports your answer; you confirm. | answered |
+| 45 | Internals | **Remove the camera view entirely** | No preview anywhere except the break-room mirror. The policy log leaves the UI (still logged to the Console). Prompts keep a one-line "Why". | answered (not the recommended option) |
+| 46 | Levers | **Tiny first ask and live progress feedback** | The invite asks for one 20-second move; after it the room offers "Keep going?". Joints turn green, a hold ring fills, "3 of 5" shows. No choice-of-two, no goals or streaks. | answered |
+| 47 | Unseen moves | **Drop them** | Only camera-checkable moves: neck side tilts, head turns, shoulder shrugs and rolls, hands behind head, arms overhead, side bends, cross-body reach, standing up. No chin tuck, no far-look eye rest. | answered (not the recommended option) |
+| 48 | Music | **Upbeat, follows the move** | About 120 BPM for transitions and active moves, thinning to a warm pad during holds, lifting for the standing finish. | answered |
+| 49 | Habit tools | **Sitting clock with stand invites; setup hint at calibration** | Sitting time, current sit and longest unbroken sit, from the camera seeing you in your seat. A one-time setup hint after calibration. No week trends, no sit-stand mode. | answered |
+| 50 | Control | **Auto-hold during calls; pause menu and work hours; camera picker** | Reverses decision 6: prompts hold automatically while any app uses the microphone (the manual toggle stays). No new entitlement. No Shortcuts actions. | answered |
+| 51 | Long sit | **You set it in Settings** | Slider 20–90 min, default 50. | answered (not the recommended option) |
+| 52 | Budget | **One shared break, one budget** | Stand invites, slouch break invites (ladder level 3) and Endurance invites send the same single invite, whichever is due first. At most one invite per 30 min. A confirmed break resets the sitting clock and the ladder. | answered |
+| 53 | Menu bar | **Turtle and the current sit time** | e.g. the glyph and "42m". The head drops while drifting; "paused", "on a call" or "off hours" while held. | answered |
+| 54 | Dashboard | **Sitting first** | Current sit timer and Take a break now on top; today's sitting total, longest sit, breaks; a day strip of sitting, away, breaks and calls; nudges and sat-back-up counts below. Today only. | answered |
+
+## Phase 3 sub-decisions (defaulted)
+
+| Topic | Decision |
+|---|---|
+| Ladder | Levels 1–2 (nudge, chime) unchanged. Level 3 becomes the break invite with the tiny first ask. Level 4 becomes the break room. |
+| Invite copy | Slouch: "Try one 20-second stretch?" naming the posture. Sitting clock: "You've been sitting for 52 min. Stand up for 20 seconds?". Buttons: Start, Later (20 min), Dismiss. Dismiss rules from decision 33 carry over. |
+| Keep going | After the first move: "Keep going?" with Continue (the rest of the routine) and That's enough (straight to the summary). A one-move break still counts once you tap Done. |
+| Leaving | Esc or End break goes to the summary. Closing the summary without Done counts as skipped. |
+| Display | The break room opens on the display with the key window, falling back to the one under the pointer. |
+| Routines | Head drop: neck tilts, head turns, shrugs, stand and reach. Leaning in: hands behind head, cross-body reach, shoulder rolls, stand and reach. Sinking: stand up, reach overhead, shrugs, side bends. Side lean: side bend to the other side, neck tilt to the other side, shoulder rolls, stand and reach. Sitting clock: stand up, reach overhead, side bends, shoulder rolls. Copy follows CCOHS/NHS wording; every move says "gently, stop if it hurts". |
+| Move check | Thresholds are relative to your calibrated baseline and scale. Head turns use face yaw, neck tilts face roll, overhead and behind-head the wrists vs the nose and ears, standing the existing stood signal. Tuned in the replay tool. |
+| Reduce motion | The ghost shows each move's target pose without animating; the music still plays. |
+| VoiceOver | No voice coach (decision 38), but each move's name and instruction, each completed hold and the summary are posted as polite announcements so the break works without sight. Space skips a move, Esc ends. |
+| Sound settings | Two toggles: Chime (levels 2) and Break music. Cue tones follow Break music. A mute button sits in the break room. |
+| Sitting clock | Counts while you're seen in your seat (any state except away or someone else). Away or standing for 2 min in a row resets the current sit. Continues during calls (you're still sitting). |
+| Calls | On a call: the microphone is in use by any process for 10 s or more (so brief dictation doesn't count). Prompts are held and measuring carries on silently; a break invite that comes due waits until 1 min after the call ends. |
+| Pause menu | Pause for 30 min, 1 h, until tomorrow; Resume. The camera turns off while paused. |
+| Work hours | Off by default. When set (days and a start and end time), the camera is off outside them and the menu bar reads "off hours". |
+| Camera picker | Settings → Camera lists built-in, external and Continuity Camera devices; the choice is remembered by device ID, falling back to the built-in. Changing camera asks for a re-baseline. |
+| Setup hint | Shown once on the calibration Done step, only when it applies: your comfortable pose looks well down at the camera ("Your screen may sit low") or very close ("You're sitting close to the screen"). No outcome claims. |
+| Main window | A single pane, no sidebar: Today is the only section. Settings opens with ⌘,. |
+| Settings tabs | General (launch at login, sounds, work hours, sit length), Camera (picker, recalibrate, re-baseline), Prompts (hold during calls, hold while someone's near, edge glow, your lines and loosening), Privacy (keep history, delete, what's stored). |
+| History | Today only: the day strip's segments and today's events, in `HistoryStore` (still the only file writer). Cleared at the first launch of a new day. |
+| Guardrail | "The preview slot fills only while the main window is visible" becomes "The camera image appears only in the break room, during a break you started". `CLAUDE.md` and the Consent copy say so. |
+| Demo mode | Keeps the labelled stock clip and the fast clock; the autopilot drives the new invite → break room → summary path. Internals are no longer shown to judges (decision 45). |
