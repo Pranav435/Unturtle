@@ -18,7 +18,7 @@ fi
 MIRROR="${UNTURTLE_MIRROR:-${TMPDIR:-/tmp}/unturtle-build-mirror}"
 OUT="${UNTURTLE_OUT:-$ROOT/build}"
 mkdir -p "$MIRROR"
-rsync -a --delete --exclude build --exclude .git --exclude .build --exclude dist --exclude "/[1-4]_*" --exclude /submission.zip "$ROOT/" "$MIRROR/"
+rsync -a --delete --exclude build --exclude .git --exclude /.claude --exclude .build --exclude dist --exclude "/[1-4]_*" --exclude /submission.zip "$ROOT/" "$MIRROR/"
 (cd "$MIRROR" && xcodebuild -project Unturtle.xcodeproj -scheme Unturtle -configuration "$CONFIG" -derivedDataPath build build)
 mkdir -p "$OUT/Build/Products/$CONFIG"
 rm -rf "$OUT/Build/Products/$CONFIG/Unturtle.app"

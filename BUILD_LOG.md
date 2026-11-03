@@ -383,3 +383,36 @@ Tue 3 Nov 2026. Grilled as multiple-choice questions (DECISIONS 66–80), then b
 - **Gates:** Debug build succeeds. Glyph poses and fills rendered to PNG and looked at, on light and dark strips. Nothing launched.
 - **Installed:** Release to `/Applications/Unturtle.app` on Tue 3 Nov 2026, about 03:15 IST, with `ditto --norsrc --noextattr --noqtn`. `codesign --verify --strict` valid, team `UKGCS25ZFJ`, entitlements exactly sandbox + camera, registered with Launch Services. Not launched. It includes the uncommitted Phase 5 work.
 - **Not verified, needs a person:** the item in the real menu bar and the popover, in light and dark mode; VoiceOver on the item and in the popover; Settings… opening from the popover.
+
+# Code review fixes (Tue 3 Nov 2026)
+
+`/code-review` on the last commit covered the browser prototype. Four Sonnet reviewers then read the Swift app: the posture pipeline, the Break room, the App layer, and Capture with a privacy sweep (clean: entitlements, no network, one file writer, no microphone, mirror and thumbnail cleared).
+
+- **Swift app:**
+  - Sleep is booked as away again. The tick gap used `CACurrentMediaTime()`, which stops while the Mac sleeps, so an overnight sleep added about 0 s: the sit didn't end, sim time fell hours behind the wall clock, and `.newDay` didn't fire. `AppModel` measures the gap on `CLOCK_MONOTONIC`, which counts sleep.
+  - `driftToday` counts only `.drift` ticks. `drifting` stays latched while the user is away, unsure, frozen or replaced, so a lunch away added to the slouch mix the Routine planner reads.
+  - `Session.idle` advances `sinceFrame`, so the first ticks after a pause or sleep don't reuse the pre-pause geometry.
+  - Turning on hold-when-someone-near while someone is near hides a prompt that's up, as their arrival would have.
+  - A failed Vision request skips the frame (`PoseEstimator.analyse` returns nil) instead of passing on a frame with nobody in it.
+  - Unplugging the only camera and plugging it back in recovers, and the chosen camera is used again when it reconnects. A fallback no longer overwrites the chosen id; dead inputs are dropped before the replacement is added.
+  - The edge glow is rebuilt when displays change.
+- **Prototype (`4_Prototype`):**
+  - Ladder timers freeze while unsure or away, and an ignored level-3 card times out when not drifting (as the Swift port).
+  - Shoulder width and tilt use aspect-corrected x (as `GeometryReader`), which also puts the ghost lines at the ears.
+  - Quit, Pause and Recalibrate during a break or a pause no longer leave a live break card or calibrate on a frozen frame; a feed that stops makes no posture claim after 1 s.
+  - Ending a break keeps a raised Alert line (the JS deviation in Notes no longer applies) and runs once; Enter confirms only when no control has focus.
+  - History is read back on load; a camera error or "Not now" can be retried; the network counter starts after the model loads and isn't capped at 250 entries.
+  - Prompt copy resets each time; the tracker reset works more than once (`setOptions({})` rebuilds the graph from the loaded model, so no spare tracker); prompts and toasts go to a live region; the chime's audio context is made in the consent click; the demo cursor's press shows.
+- **Build:** `scripts/build.sh` leaves `.claude/` out of the mirror.
+- **Left as is:**
+  - A shrug or roll held over 3 s counts its rep before the shoulders drop, because the rest level slides. The count is right, and freezing the level could leave a false match stuck with no timeout.
+  - `model.start()` runs only from a window's bridge. If macOS restores no window at launch (Close windows when quitting turned off), nothing starts. Unverified.
+  - The Break room's observation fires every tick (performance only).
+- **Gates:**
+  - `swift test`: 296 passed (one new test, and new checks in the someone-near test).
+  - `unturtle-replay --clip`: pass, every scene as before.
+  - Release app build: no Swift warnings.
+  - Prototype demo (`?src=assets/demo-camera.mp4&speed=30&calspeed=4&demo=1`) in headless Chrome: every MARK from start to end, including back after the tracker reset.
+  - Not run: the autopilot gate (needs the user's go-ahead) and `--moves` (MoveCheck untouched).
+- **Installed:** Release to `/Applications/Unturtle.app` on Tue 3 Nov 2026, about 05:47 IST, with `ditto --norsrc --noextattr --noqtn`. `codesign --verify --strict` valid, team `UKGCS25ZFJ`, entitlements exactly sandbox + camera, registered with Launch Services. Not launched.
+- **Not verified, needs a person:** sleep overnight, then check the Day strip and that the sit ended; unplug and replug the only camera; plug in a display while the edge glow is up; VoiceOver on the prototype's prompts.

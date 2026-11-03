@@ -328,7 +328,8 @@ final class AppModel {
     @ObservationIgnored private var issueSpoken = false
     @ObservationIgnored private var backNoteToken = 0
     @ObservationIgnored private var timer: Timer?
-    @ObservationIgnored private var lastTick = CACurrentMediaTime()
+    /// On `continuousTime()`: `CACurrentMediaTime()` stops while the Mac sleeps, and the gap must include sleep.
+    @ObservationIgnored private var lastTick = AppModel.continuousTime()
     @ObservationIgnored private var lastSpark = CACurrentMediaTime()
     @ObservationIgnored private var captureRunning = false
     /// Sleep, lock or a session switch stopped the camera (SystemEvents).
@@ -739,8 +740,9 @@ final class AppModel {
 
     private func tick() {
         let now = CACurrentMediaTime()
-        let gap = max(0, now - lastTick)
-        lastTick = now
+        let t = Self.continuousTime()
+        let gap = max(0, t - lastTick)
+        lastTick = t
         checkSchedule(now)
         syncCapture()
         // Time with no live tick (paused, consent, off, lock, sleep) still passes on the real clock.
@@ -976,13 +978,16 @@ final class AppModel {
     private func systemResume() {
         guard suspended else { return }
         // The timer doesn't fire during sleep: book the whole gap as away before it's lost.
-        let now = CACurrentMediaTime()
-        session.idle(seconds: max(0, now - lastTick), away: true)
-        lastTick = now
+        let t = Self.continuousTime()
+        session.idle(seconds: max(0, t - lastTick), away: true)
+        lastTick = t
         suspended = false
         if session.detector != nil { perform(.resetDetector) }
         syncCapture()
     }
+
+    /// Seconds on a monotonic clock that keeps counting while the Mac sleeps.
+    private static func continuousTime() -> Double { Double(clock_gettime_nsec_np(CLOCK_MONOTONIC)) / 1e9 }
 
     private func set<T: Equatable>(_ key: ReferenceWritableKeyPath<AppModel, T>, _ value: T) {
         if self[keyPath: key] != value { self[keyPath: key] = value }

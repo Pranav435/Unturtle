@@ -260,7 +260,8 @@ public struct Session: Sendable {
         case .monitoring:
             guard detector != nil else { return fx }
             detector!.update(g, someoneElse: someoneElse, dtSim: dtSim)
-            if detector!.drifting {
+            // `.drift`, not `drifting`: that stays latched while the user is away, unsure or replaced.
+            if detector!.state == .drift {
                 let drifted = detector!.triggered.isEmpty ? (detector!.lead.map { [$0] } ?? []) : detector!.triggered
                 for p in drifted { driftToday[p, default: 0] += dtSim }
             }
@@ -745,6 +746,8 @@ public struct Session: Sendable {
             fx += persistEffect()
         case .setHoldWhenSomeoneNear(let on):
             holdWhenSomeoneNear = on
+            // As when someone arrives with the setting on: a prompt that's up goes, rather than freezing.
+            if on, someoneNear, mode == .monitoring { fx += clearPrompts() }
         case .setTiming(let t):
             guard t != policy.timing else { return [] }
             policy.timing = t
@@ -785,6 +788,8 @@ public struct Session: Sendable {
     /// `away`: the Mac was locked, asleep or switched to another user, so the user most likely
     /// left the seat; that counts toward ending the current sit. A pause doesn't (you may still sit).
     public mutating func idle(seconds: Double, away: Bool = false) {
+        // No frame was analysed meanwhile, so geometry from before a pause or sleep is stale.
+        sinceFrame += max(0, seconds)
         guard !config.clock.demo, seconds > 0 else { return }
         // A pause is off time on the Day strip (a tick doesn't run while paused); a lock or sleep is away.
         if mode == .paused || away {

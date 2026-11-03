@@ -19,10 +19,11 @@ nonisolated final class PoseEstimator {
         (.leftWrist, .leftWrist), (.rightWrist, .rightWrist),
     ]
 
-    /// Every body and face in one frame. Bodies are in no particular order.
-    func analyse(_ buffer: CVPixelBuffer) -> (people: [Landmarks], faces: [FaceBox]) {
+    /// Every body and face in one frame. Bodies are in no particular order. nil if Vision failed:
+    /// that frame says nothing, which isn't the same as nobody in it.
+    func analyse(_ buffer: CVPixelBuffer) -> (people: [Landmarks], faces: [FaceBox])? {
         let handler = VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up, options: [:])
-        do { try handler.perform([bodyRequest, faceRequest]) } catch { return ([], []) }
+        do { try handler.perform([bodyRequest, faceRequest]) } catch { return nil }
         let people = (bodyRequest.results ?? []).compactMap(Self.landmarks)
         let faces = (faceRequest.results ?? []).map(Self.faceBox)
         return (people, faces)

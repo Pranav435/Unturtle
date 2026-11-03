@@ -21,13 +21,14 @@ export class InterventionPolicy {
   note(now, text, hi = false) { const e = { now, text, hi }; this.log.push(e); this.onLog(e); }
 
   // Called every frame with the detector's view of things.
-  tick(now, det, held) {
+  tick(now, det, held, dtSim = 0) {
     if (held) return this.level;
     if (det.state === "unsure" || det.state === "away") {
-      this.shownAt += 0; // timers effectively frozen: we only escalate on confident frames
+      this.shownAt += dtSim; // timers frozen: we only escalate on confident frames
       return this.level;
     }
     if (!det.drifting) {
+      if (this.level === 3 && now - this.shownAt >= 6 * MIN) return this.hideBreakCard(now);
       if (this.level === 1 || this.level === 2) {
         this.note(now, "Back near your baseline. Nudge cleared on its own.");
         this.level = 0;
@@ -59,14 +60,17 @@ export class InterventionPolicy {
       this.note(now, "Still drifting after chime → level 3, suggest a break.", true);
       return this.show(3, now);
     }
-    if (this.level === 3 && now - this.shownAt >= 6 * MIN) {
-      this.note(now, "Break card ignored 6 min → hide it, quiet for 10 min. No further escalation.");
-      this.level = 0; this.cooldownUntil = now + 10 * MIN;
-    }
+    if (this.level === 3 && now - this.shownAt >= 6 * MIN) return this.hideBreakCard(now);
     return this.level;
   }
 
   show(level, now) { this.level = level; this.shownAt = now; return level; }
+
+  hideBreakCard(now) {
+    this.note(now, "Break card ignored 6 min → hide it, quiet for 10 min. No further escalation.");
+    this.level = 0; this.cooldownUntil = now + 10 * MIN;
+    return 0;
+  }
 
   respond(action, now) {
     const lv = this.level;

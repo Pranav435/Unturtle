@@ -80,8 +80,21 @@ final class PanelController {
     private var toastText = ToastText()
     private var toastTimer: Timer?
     private var edges: [FloatingPanel] = []
+    private var screensToken: NSObjectProtocol?
 
-    init(model: AppModel) { self.model = model }
+    init(model: AppModel) {
+        self.model = model
+        // A display came, went or changed size: a glow that's up is rebuilt for the screens now attached.
+        screensToken = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !self.edges.isEmpty else { return }
+                self.setEdgeGlow(false)
+                self.setEdgeGlow(true)
+            }
+        }
+    }
 
     func show(level: Int) {
         switch level {

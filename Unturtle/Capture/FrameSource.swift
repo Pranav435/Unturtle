@@ -174,7 +174,7 @@ nonisolated final class CapturePipeline: @unchecked Sendable {
         guard now >= nextAnalysis - Self.dueSlack else { return }
         nextAnalysis = max(nextAnalysis + 1 / (wanted ? Self.breakRate : Self.monitorRate), now)
         let t0 = CACurrentMediaTime()
-        let (people, faces) = pose.analyse(buffer)
+        guard case let (people, faces)? = pose.analyse(buffer) else { return }
         let ms = (CACurrentMediaTime() - t0) * 1000
         let aspect = Double(CVPixelBufferGetWidth(buffer)) / Double(max(1, CVPixelBufferGetHeight(buffer)))
 

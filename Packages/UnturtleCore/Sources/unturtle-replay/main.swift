@@ -60,7 +60,7 @@ func analyse(_ url: URL) throws -> [(t: Double, frame: PoseFrame)] {
         guard t >= next, let buffer = CMSampleBufferGetImageBuffer(sample) else { continue }
         next = t + 0.1
         var t0 = CFAbsoluteTimeGetCurrent()
-        let (people, faces) = pose.analyse(buffer)
+        guard case let (people, faces)? = pose.analyse(buffer) else { continue }
         msNative.append((CFAbsoluteTimeGetCurrent() - t0) * 1000)
         var vga: CVPixelBuffer?
         CVPixelBufferCreate(nil, 640, 480, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey as String: [:]] as CFDictionary, &vga)

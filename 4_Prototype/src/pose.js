@@ -19,15 +19,11 @@ export async function createPoseEstimator() {
     catch { delegate = "CPU"; return await PoseLandmarker.createFromOptions(files, opts("CPU")); }
   };
   lm = await make();
-  // A spare tracker, built now so that swapping later loads nothing over the network.
-  let spare = await make();
   let lastTs = 0;
   return {
     // Fresh tracker after the feed restarts (camera reopened, clip restarted).
-    reset() {
-      if (!spare) return;
-      lm.close(); lm = spare; spare = null;
-    },
+    // setOptions rebuilds the graph from the model already in memory, so it loads nothing.
+    reset() { lm.setOptions({}); },
     detect(video) {
       const ts = Math.max(performance.now(), lastTs + 1);
       lastTs = ts;
@@ -39,17 +35,20 @@ export async function createPoseEstimator() {
 
 // A handful of rough geometric proxies. Distances are divided by shoulder
 // width so moving closer to or further from the camera doesn't change them.
-export function features(lms) {
+// x is multiplied by the frame's aspect (width / height), so x and y share
+// one unit and a tilted shoulder line doesn't change the width.
+export function features(lms, aspect = 1) {
   if (!lms) return null;
   const p = (i) => lms[i];
   const vis = Math.min(p(L.nose).visibility ?? 0, p(L.lSh).visibility ?? 0, p(L.rSh).visibility ?? 0,
     Math.max(p(L.lEar).visibility ?? 0, p(L.rEar).visibility ?? 0));
-  const sw = Math.hypot(p(L.lSh).x - p(L.rSh).x, p(L.lSh).y - p(L.rSh).y);
+  const dx = (p(L.rSh).x - p(L.lSh).x) * aspect, dy = p(L.rSh).y - p(L.lSh).y;
+  const sw = Math.hypot(dx, dy);
   const shY = (p(L.lSh).y + p(L.rSh).y) / 2;
   const earY = (p(L.lEar).y + p(L.rEar).y) / 2;
   const neck = (shY - earY) / Math.max(sw, 1e-3);          // head-to-shoulder height
   const nose = (shY - p(L.nose).y) / Math.max(sw, 1e-3);   // head/torso alignment proxy
-  let tilt = Math.atan2(p(L.rSh).y - p(L.lSh).y, p(L.rSh).x - p(L.lSh).x) * 180 / Math.PI;
+  let tilt = Math.atan2(dy, dx) * 180 / Math.PI;
   if (tilt > 90) tilt -= 180; if (tilt < -90) tilt += 180;  // shoulder-line angle
   // Plausibility: a seated person in frame has the head above the shoulders.
   const plausible = sw > 0.04 && neck > 0.15 && neck < 2.5 && nose > 0.05 && shY < 0.97;

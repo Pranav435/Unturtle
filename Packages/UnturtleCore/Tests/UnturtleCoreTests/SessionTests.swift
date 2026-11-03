@@ -170,6 +170,10 @@ import UnturtleReplay
         _ = off.perform(.setHoldWhenSomeoneNear(false))
         off.run(20, [me, colleague])
         do { let ok = off.run(30, [low, colleague]).prompts.first == 1; #expect(ok) }
+
+        // Turned back on while they're still here: the Nudge goes, as if they had just arrived.
+        #expect(off.perform(.setHoldWhenSomeoneNear(true)) == [.hidePrompts])
+        #expect(off.s.shownLevel == 0)
     }
 
     @Test func someoneElseInTheSeatPausesMeasuring() {

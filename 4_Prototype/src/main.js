@@ -21,7 +21,7 @@ const U = (window.unturtle = {
 const store = {
   key: "unturtle.events",
   enabled: true,
-  events: [],
+  events: (() => { try { return JSON.parse(localStorage.getItem("unturtle.events")) || []; } catch { return []; } })(),
   add(level, action) {
     if (!this.enabled) return;
     const bucket = fmt(Math.floor(U.sim / 300) * 300); // 5-minute bucket, not an exact time
@@ -34,6 +34,7 @@ const counts = { prompts: 0, breaks: 0, snoozed: 0, dismissed: 0, wrong: 0 };
 
 // ---------- network watch: proves nothing leaves after the camera starts ----------
 let netBase = null;
+performance.setResourceTimingBufferSize(10000); // the default 250 would stop the count
 const netCount = () => performance.getEntriesByType("resource").length;
 function updateNet() { if (netBase != null) { U.net = netCount() - netBase; $("#pNet").textContent = U.net; } }
 
@@ -43,9 +44,13 @@ let stream = null;
 async function startCamera() {
   if (SRC) {
     if (!video.src) {
-      const blob = await (await fetch(SRC)).blob(); // load the clip fully before monitoring starts
-      video.src = URL.createObjectURL(blob);
-      await new Promise((r) => (video.onloadeddata = r));
+      const res = await fetch(SRC); // load the clip fully before monitoring starts
+      if (!res.ok) throw new Error(`clip ${res.status}`);
+      video.src = URL.createObjectURL(await res.blob());
+      await new Promise((r, j) => {
+        video.onloadeddata = r;
+        video.onerror = () => { video.removeAttribute("src"); j(new Error("clip unreadable")); };
+      });
     }
     U.camNote = U.camNote || "stock clip used as the webcam feed";
   } else {
@@ -73,21 +78,31 @@ function setStatus() {
   $("#statusText").textContent = txt;
   const live = U.mode !== "consent" && U.mode !== "off";
   for (const id of ["#btnPause", "#btnMeeting", "#btnRecal", "#btnToday", "#btnQuit"]) $(id).disabled = !live;
-  $("#btnPause").textContent = U.mode === "paused" ? "Resume" : "Pause";
+  if (U.mode === "off") $("#btnPause").disabled = false; // the way back after "Not now" or Quit
+  $("#btnPause").textContent = U.mode === "paused" ? "Resume" : U.mode === "off" ? "Turn on camera" : "Pause";
   $("#btnMeeting").setAttribute("aria-pressed", String(U.held));
   $("#timing").textContent = U.speed > 1 ? `Demo timing ×${U.speed} · 1 s here = ${U.speed} s of real use` : "Real time";
 }
 
 $("#btnConsent").onclick = async () => {
   $("#consent").hidden = true;
-  await startCamera();
-  netBase = netCount();
+  actx ??= new AudioContext(); // made inside the click, so the chime is allowed to play later
+  try { await startCamera(); }
+  catch {
+    $("#consent").hidden = false;
+    toast("Couldn't open the camera. Check the browser's camera permission.");
+    return;
+  }
+  netBase ??= netCount();
   beginCalibration();
 };
 $("#btnNoCam").onclick = () => { $("#consent").hidden = true; U.mode = "off"; setStatus(); };
 $("#btnPause").onclick = async () => {
-  if (U.mode === "paused") { U.mode = U._before || "monitoring"; await startCamera(); }
-  else { U._before = U.mode; U.mode = "paused"; stopCamera(); }
+  if (U.mode === "off") { $("#consent").hidden = false; return; }
+  if (U.mode === "paused") {
+    U.mode = U._before || "monitoring"; await startCamera(); U.resetPose?.();
+    $("#breaking").hidden = U.mode !== "break";
+  } else { U._before = U.mode; U.mode = "paused"; stopCamera(); $("#breaking").hidden = true; }
   setStatus();
 };
 $("#btnMeeting").onclick = () => {
@@ -96,11 +111,18 @@ $("#btnMeeting").onclick = () => {
   else U.policy.note(U.sim, "Meeting mode off.");
   setStatus();
 };
-$("#btnRecal").onclick = () => beginCalibration();
-$("#btnQuit").onclick = () => { stopCamera(); hidePrompts(); U.mode = "off"; U.policy.note(U.sim, "Quit. Camera released."); setStatus(); };
+$("#btnRecal").onclick = async () => {
+  if (U.mode === "paused") { await startCamera(); U.resetPose?.(); }
+  beginCalibration();
+};
+$("#btnQuit").onclick = () => {
+  stopCamera(); hidePrompts(); $("#breaking").hidden = true; U.brk = null;
+  U.mode = "off"; U.policy.note(U.sim, "Quit. Camera released."); setStatus();
+};
 
 function beginCalibration() {
   U.mode = "calibrating"; U.speed = CAL_SPEED; U.cal.reset(); hidePrompts();
+  $("#breaking").hidden = true; U.brk = null; U.policy.level = 0; shownLevel = 0;
   $("#calib").hidden = false; setStatus();
 }
 function finishCalibration() {
@@ -122,17 +144,21 @@ function render(level) {
   if (level === 0) hidePrompts();
   if (level === 1) {
     hidePrompts(); $("#nudge").hidden = false; $("#edge").classList.add("on");
+    $("#nudgeSub").textContent = "Sit back when you get a second.";
+    announce(`${$("#nudgeTitle").textContent}. ${$("#nudgeSub").textContent}`);
     counts.prompts++; store.add(1, "shown");
   }
   if (level === 2) {
     $("#nudge").hidden = false; $("#nudge").classList.add("chime"); $("#edge").classList.add("on");
     $("#nudgeSub").textContent = "Still drifting. One chime, that's all.";
+    announce($("#nudgeSub").textContent);
     chime(); counts.prompts++; store.add(2, "shown");
   }
   if (level === 3) {
     hidePrompts(); $("#breakCard").hidden = false;
     $("#whyText").hidden = true; $("#btnWhy").setAttribute("aria-expanded", "false");
     $("#whyText").textContent = U.policy.reason;
+    announce($("#breakTitle").textContent);
     counts.prompts++; store.add(3, "shown");
   }
   renderLadder();
@@ -145,7 +171,7 @@ function renderLadder() {
   });
 }
 
-$("#nudgeDismiss").onclick = () => { U.policy.respond("dismiss-nudge", U.sim); counts.dismissed++; store.add(shownLevel, "dismissed"); render(0); $("#nudgeSub").textContent = "Sit back when you get a second."; };
+$("#nudgeDismiss").onclick = () => { U.policy.respond("dismiss-nudge", U.sim); counts.dismissed++; store.add(shownLevel, "dismissed"); render(0); };
 $("#nudgeWrong").onclick = () => { U.det.markFalseAlert(); U.policy.respond("false-alert", U.sim); counts.wrong++; store.add(shownLevel, "marked wrong"); render(0); };
 $("#btnWhy").onclick = () => { const open = $("#whyText").hidden; $("#whyText").hidden = !open; $("#btnWhy").setAttribute("aria-expanded", String(open)); };
 $("#btnLater").onclick = () => { U.policy.respond("later", U.sim); counts.snoozed++; store.add(3, "snoozed"); render(0); };
@@ -158,19 +184,27 @@ $("#btnStartBreak").onclick = () => {
   U.mode = "break"; U.det.stood = false;
   U.brk = { left: 120, stood: false, away: false, back: false };
   for (const id of ["#sigStood", "#sigAway", "#sigBack"]) $(id).classList.remove("done");
+  $("#breakingTitle").textContent = "Break";
   $("#breaking").hidden = false; setStatus();
+  $("#btnTookBreak").focus(); // the button that started the break has just been hidden
 };
 function endBreak(took) {
+  if (U.mode !== "break") return; // paused, quit or already ended
   $("#breaking").hidden = true;
   U.policy.respond(took ? "break-done" : "break-skipped", U.sim);
   if (took) { counts.breaks++; store.add(4, "confirmed by you"); toast("Nice. Back to it."); }
   else store.add(4, "skipped");
-  U.det = new DriftDetector(U.det.base);
+  U.det = new DriftDetector(U.det.base, { trigger: U.det.trigger }); // keep a raised alert line
   U.mode = "monitoring"; U.brk = null; shownLevel = 0; renderLadder(); setStatus();
 }
 $("#btnTookBreak").onclick = () => endBreak(true);
 $("#btnSkipBreak").onclick = () => endBreak(false);
-document.addEventListener("keydown", (e) => { if (U.mode === "break" && e.key === "Enter") endBreak(true); });
+// Enter confirms the break, unless it's meant for a focused control or the Today sheet.
+document.addEventListener("keydown", (e) => {
+  if (U.mode !== "break" || e.key !== "Enter" || !$("#today").hidden) return;
+  if (e.target.closest?.("button, input, select, textarea, a")) return;
+  endBreak(true);
+});
 function tickBreak(dtSim) {
   const b = U.brk; const d = U.det;
   b.left = Math.max(0, b.left - dtSim);
@@ -198,11 +232,14 @@ $("#btnDelete").onclick = () => { store.clear(); $("#btnToday").onclick(); toast
 
 // ---------- helpers ----------
 let toastTimer = 0;
-function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), 2600); }
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; announce(msg); clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), 2600); }
+// One polite live region, always in the page, so screen readers hear every prompt.
+function announce(msg) { const a = $("#announce"); a.textContent = ""; setTimeout(() => (a.textContent = msg), 50); }
 let actx;
 function chime() {
   try {
     actx = actx || new AudioContext();
+    actx.resume();
     const now = actx.currentTime;
     [660, 880].forEach((f, i) => {
       const o = actx.createOscillator(), g = actx.createGain();
@@ -306,9 +343,10 @@ function renderSignal() {
 }
 
 // ---------- main loop ----------
-let lastReal = performance.now(), lastVT = -1, lastHist = 0;
+let lastReal = performance.now(), lastVT = -1, lastHist = 0, lastFrameAt = 0;
 async function main() {
   const pose = await createPoseEstimator();
+  $("#btnConsent").disabled = false; // only now, so loading the model never counts as network use
   setStatus();
   const frame = () => {
     const now = performance.now();
@@ -321,12 +359,14 @@ async function main() {
       let f = U.feat;
       const vt = video.currentTime;
       if (video.readyState >= 2 && vt !== lastVT) {
-        lastVT = vt;
+        lastVT = vt; lastFrameAt = now;
         const t0 = performance.now();
         U.lms = pose.detect(video);  // frame is read here and never kept
         const ms = performance.now() - t0; U.msAvg = U.msAvg ? U.msAvg * 0.98 + ms * 0.02 : ms;
-        f = U.feat = features(U.lms);
+        f = U.feat = features(U.lms, video.videoWidth / video.videoHeight);
         U.frames++; $("#pFrames").textContent = U.frames.toLocaleString("en-IN");
+      } else if (now - lastFrameAt > 1000) {
+        f = U.feat = U.lms = null; // the feed stopped or ended: no posture claim from an old frame
       }
       if (U.mode === "calibrating") {
         const done = U.cal.add(f, dtSim);
@@ -336,7 +376,7 @@ async function main() {
       } else {
         U.det.update(f, dtSim, dtReal);
         if (U.mode === "break") tickBreak(dtSim);
-        else render(U.policy.tick(U.sim, U.det, U.held));
+        else render(U.policy.tick(U.sim, U.det, U.held, dtSim));
       }
       if (now - lastHist > 80) { lastHist = now; U.history.push(U.det && (U.det.state === "ok" || U.det.state === "drift") ? U.det.d : null); if (U.history.length > 240) U.history.shift(); }
     }

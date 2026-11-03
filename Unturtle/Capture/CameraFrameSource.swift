@@ -14,11 +14,13 @@ nonisolated final class CameraFrameSource: NSObject, FrameSource, AVCaptureVideo
     /// Capture queue only.
     private var wantedFPS: Double?
 
-    /// Capture queue only. nil: the system default.
+    /// Capture queue only. The camera asked for (nil: the system default). A fallback doesn't change it.
     private var deviceID: String?
 
     /// Capture queue only. Observers for the active device unplugged and for session runtime errors.
     private var observers: [NSObjectProtocol] = []
+    /// A camera was plugged in (set once, when configured).
+    private var connected: NSObjectProtocol?
 
     init(deviceID: String? = nil) {
         self.deviceID = deviceID
@@ -26,7 +28,7 @@ nonisolated final class CameraFrameSource: NSObject, FrameSource, AVCaptureVideo
     }
 
     deinit {
-        for o in observers { NotificationCenter.default.removeObserver(o) }
+        for o in observers + [connected].compactMap({ $0 }) { NotificationCenter.default.removeObserver(o) }
     }
 
     /// Capture queue only. Falls back to the system default when the active camera goes away or errors.
@@ -34,10 +36,12 @@ nonisolated final class CameraFrameSource: NSObject, FrameSource, AVCaptureVideo
         for o in observers { NotificationCenter.default.removeObserver(o) }
         let center = NotificationCenter.default
         let gone = center.addObserver(forName: AVCaptureDevice.wasDisconnectedNotification, object: device, queue: nil) { [weak self] _ in
-            self?.select(deviceID: nil)
+            guard let self else { return }
+            self.queue.async { self.attach(nil) }
         }
         let failed = center.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: nil) { [weak self] _ in
-            self?.select(deviceID: nil)
+            guard let self else { return }
+            self.queue.async { self.attach(nil) }
         }
         observers = [gone, failed]
     }
@@ -56,20 +60,39 @@ nonisolated final class CameraFrameSource: NSObject, FrameSource, AVCaptureVideo
     func select(deviceID id: String?) {
         queue.async { [self] in
             deviceID = id
-            guard configured else { return }
-            guard let device = Self.device(id: id), let input = try? AVCaptureDeviceInput(device: device) else { return }
-            // Add the new input before removing the old ones, so a failed add keeps the old camera.
-            let old = session.inputs
-            session.beginConfiguration()
-            if session.canAddInput(input) {
-                session.addInput(input)
-                for o in old { session.removeInput(o) }
-                observe(device: device)
+            attach(id)
+        }
+    }
+
+    /// Capture queue only. Moves the session to the camera for `id`, or the default if it's gone.
+    private func attach(_ id: String?) {
+        guard configured else { return }
+        guard let device = Self.device(id: id), let input = try? AVCaptureDeviceInput(device: device) else { return }
+        session.beginConfiguration()
+        // An unplugged camera's input is dead: drop it first, so its replacement can be added.
+        for case let o as AVCaptureDeviceInput in session.inputs where !o.device.isConnected { session.removeInput(o) }
+        // Add the new input before removing the old ones, so a failed add keeps the old camera.
+        let old = session.inputs
+        if session.canAddInput(input) {
+            session.addInput(input)
+            for o in old { session.removeInput(o) }
+            observe(device: device)
+        }
+        session.sessionPreset = session.canSetSessionPreset(.vga640x480) ? .vga640x480 : .medium
+        session.commitConfiguration()
+        applyFrameRate()
+        if wantRunning, !session.isRunning { session.startRunning() }
+    }
+
+    /// Capture queue only. A camera plugged in: back to the chosen one when it returns, or to any
+    /// camera when the session has none live (the only camera was unplugged and plugged back in).
+    private func watchConnections() {
+        connected = NotificationCenter.default.addObserver(forName: AVCaptureDevice.wasConnectedNotification, object: nil, queue: nil) { [weak self] note in
+            guard let self, let id = (note.object as? AVCaptureDevice)?.uniqueID else { return }
+            self.queue.async {
+                let live = self.session.inputs.contains { ($0 as? AVCaptureDeviceInput)?.device.isConnected == true }
+                if !live || id == self.deviceID { self.attach(self.deviceID) }
             }
-            session.sessionPreset = session.canSetSessionPreset(.vga640x480) ? .vga640x480 : .medium
-            session.commitConfiguration()
-            applyFrameRate()
-            if wantRunning, !session.isRunning { session.startRunning() }
         }
     }
 
@@ -121,6 +144,7 @@ nonisolated final class CameraFrameSource: NSObject, FrameSource, AVCaptureVideo
         session.commitConfiguration()
         configured = true
         applyFrameRate()
+        watchConnections()
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {

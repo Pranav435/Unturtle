@@ -81,6 +81,8 @@
 
     <!-- Toast -->
     <div class="toast" id="toast" hidden></div>
+    <!-- Screen-reader announcements for every prompt and toast -->
+    <div class="sr" id="announce" role="status" aria-live="polite"></div>
 
     <!-- Consent -->
     <div class="sheet" id="consent">
@@ -94,7 +96,7 @@
           <li>Pause or quit any time from the top bar.</li>
         </ul>
         <div class="row">
-          <button class="primary" id="btnConsent">Turn on camera</button>
+          <button class="primary" id="btnConsent" disabled>Turn on camera</button>
           <button class="quiet" id="btnNoCam">Not now</button>
         </div>
       </div>

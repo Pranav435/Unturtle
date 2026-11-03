@@ -45,6 +45,15 @@ import UnturtleReplay
         #expect(r.s.driftToday.isEmpty)
     }
 
+    @Test func driftTimeStopsWhileTheUserIsAway() {
+        var r = ready()
+        r.run(40, headLow)
+        let drifted = r.s.driftToday[.headDrop] ?? 0
+        r.run(60, nil)
+        #expect(r.s.detector?.drifting == true)  // still latched: only calm samples clear it
+        #expect(r.s.driftToday[.headDrop] == drifted)
+    }
+
     @Test func aBreaksReachedMovesShapeTheNextBreak() {
         var r = ready()
         _ = r.perform(.takeBreakNow)
