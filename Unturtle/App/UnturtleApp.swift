@@ -32,12 +32,32 @@ struct UnturtleApp: App {
 }
 
 /// Owns the model and the menu bar item, so the item is there from launch whether or not a window opens.
+/// The Dock icon (and ⌘Tab) are there only while a window is open: closing the last one leaves the
+/// menu bar item.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
     private var menuBar: MenuBarController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         menuBar = MenuBarController(model: model)
+        let center = NotificationCenter.default
+        // Checked on the next pass, once the closing window is off screen.
+        center.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { Self.syncDockIcon() } }
+        }
+        center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { Self.syncDockIcon() }
+        }
+    }
+
+    /// Regular while a window is shown or minimized (a minimized one needs the Dock to come back),
+    /// otherwise menu bar only. Panels, the popover and the Break room don't count.
+    static func syncDockIcon() {
+        let shown = NSApp.windows.contains {
+            !($0 is NSPanel) && $0.styleMask.contains(.titled) && ($0.isVisible || $0.isMiniaturized)
+        }
+        let policy: NSApplication.ActivationPolicy = shown ? .regular : .accessory
+        if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -61,6 +81,8 @@ private struct WindowBridge: ViewModifier {
             guard model.openWindow == nil else { return }
             let open = openWindow, dismiss = dismissWindow, settings = openSettings
             model.openWindow = { id in
+                // Back in the Dock before the window opens and the app activates.
+                NSApp.setActivationPolicy(.regular)
                 switch id {
                 // The Settings scene has no window id. The menu bar popover is AppKit-hosted, so it
                 // can't use SettingsLink; it comes here for the scene's openSettings action.

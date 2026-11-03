@@ -221,3 +221,9 @@ Settled in the Phase 5 grill (Tue 3 Nov 2026), asked as multiple-choice question
 | Today's record | Adds each Posture's drift seconds and the moves reached in each of today's breaks (optional fields, so older files load). Kept only with Keep history on, cleared with Delete my history and at a new day. Privacy → What's stored lists it. |
 | Recently up | Off the seat (away or standing) for 2 minutes in a row, or a lock or sleep of 2 minutes, within the last 10 minutes. |
 | Settings size | 540 × 520, six tabs. |
+
+# After Phase 5
+
+| # | Topic | Decision | Consequence | How |
+|---|---|---|---|---|
+| 82 | Closing the window | **The X sends Unturtle to the menu bar** | Overrides 1's Dock app. The Dock icon and the ⌘Tab entry are there only while a window (Unturtle, the consent window, Calibration, Settings) is open or minimized. Closing the last one, with the X or Esc, leaves only the menu bar item and monitoring carries on. Open Unturtle in the popover, or opening the app again, brings back the window and the icon. | asked (Tue 3 Nov 2026) |

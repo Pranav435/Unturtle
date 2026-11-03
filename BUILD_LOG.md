@@ -416,3 +416,11 @@ Tue 3 Nov 2026. Grilled as multiple-choice questions (DECISIONS 66–80), then b
   - Not run: the autopilot gate (needs the user's go-ahead) and `--moves` (MoveCheck untouched).
 - **Installed:** Release to `/Applications/Unturtle.app` on Tue 3 Nov 2026, about 05:47 IST, with `ditto --norsrc --noextattr --noqtn`. `codesign --verify --strict` valid, team `UKGCS25ZFJ`, entitlements exactly sandbox + camera, registered with Launch Services. Not launched.
 - **Not verified, needs a person:** sleep overnight, then check the Day strip and that the sit ended; unplug and replug the only camera; plug in a display while the edge glow is up; VoiceOver on the prototype's prompts.
+
+# Close to the menu bar (decision 82)
+
+- **Activation policy follows the windows.** `LSUIElement` stays NO, so the app launches in the Dock with its main window. `AppDelegate.syncDockIcon()` sets `.regular` while any titled, non-panel window is visible or minimized, else `.accessory`. It runs on the pass after each `NSWindow.willCloseNotification` (so the closing window is off screen) and on each `didBecomeKeyNotification`. The window bridge's `openWindow` sets `.regular` before opening, so the icon is back before `NSApp.activate()`.
+- Panels (nudges, invite, toasts, the Break room), the popover and the status item don't count, so a nudge or a break with every window closed adds no Dock icon.
+- **Gates:** Release app build: no Swift warnings. Core untouched, so `swift test` and the replay weren't rerun. Not run: the autopilot gate (needs the user's go-ahead).
+- **Installed:** Release to `/Applications/Unturtle.app` on Tue 3 Nov 2026, about 06:52 IST, with `ditto --norsrc --noextattr --noqtn`. `codesign --verify --strict` valid, team `UKGCS25ZFJ`, entitlements exactly sandbox + camera, registered with Launch Services. Not launched.
+- **Not verified, needs a person:** the X on the main window removes the Dock icon and VoiceOver lands in the next app; Open Unturtle from the popover brings both back; a minimized window keeps the icon.
