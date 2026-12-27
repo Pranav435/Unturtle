@@ -2,6 +2,8 @@
 
 Team Unturtled's native Mac build for the INDUX 5.0 finale. Menu bar item plus Dock app, Swift 6, SwiftUI and AppKit.
 
+There's more about Unturtle on [Pranav Bhaven Savla's website](https://blindiephoenix.com/work/unturtle).
+
 ## What it is
 
 Unturtle watches, through the webcam and on this Mac only, for four ways of slouching compared with your own comfortable posture: your head dropping, leaning in close to the screen, sinking in your chair and leaning to one side. Calibration first checks it can see your head and both shoulders, then takes 20 seconds of you sitting comfortably and 10 seconds of your usual slouch, so the lines fit you. It counts only while it can see you and says out loud what's in the way ("I can see your face, but not your shoulders"); it shows a live dot diagram of what it sees (never the camera image), tells you what your slouch moved, and offers one retry if it saw almost no change. When one posture stays past its line for 20 seconds (5 when it's well past), a nudge names it ("You've moved in close"). Sit back up and it says "Back to your baseline". Ignore it and a short ladder of gentle prompts ends in a Break invite that asks for just one 20-second stretch.
